@@ -7177,3 +7177,15 @@ files count; the cache directory is not a change when git does not ignore it; th
 base; `--base` and an unknown ref; bad input; the working-tree diff agrees with the
 revision diff; install appends both hooks once and updates them for a lock; the CLI flags;
 the table is validated and not digested.
+
+## Release 0.32.0 (2026-10-27)
+
+On Tom's go-ahead: the finish-time gate for Claude Code (`skills install --agent claude
+--stop-hook`, b2b593b) and the write-compliant-code lines on skipping and versioned saves
+(7a9e2e8). CI was green on b2b593b (run 40566003724) and on the release commit d046090
+(run 40581260286), 16 of 16 jobs each. The pin moved in the same 15 files; the proposal's
+"measured today (0.31.0)" heading is history and stays. Upgrade from 0.31.0, checked in a
+scratch project: `skills: 3 out of date`, no baseline note. Adding the stop hook there
+needed `--force`, because the skill files exist; the changelog says so, and docs/ideas.md
+has the row. The tag `v0.32.0` is on d046090. Published by `publish.yml` (run 40582186845,
+18 of 18 jobs). PyPI lists 0.32.0 with a wheel and an sdist.
