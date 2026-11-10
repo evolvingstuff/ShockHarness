@@ -9,7 +9,7 @@ from typing import Any
 
 from shockharness.findings import STATUS_UNKNOWN, STATUS_VIOLATION, Finding
 from shockharness.ir.javascript import extract_javascript_facts
-from shockharness.ir.model import NO_VERIFICATION
+from shockharness.ir.model import NO_RUST_STRUCTURE, NO_VERIFICATION
 from shockharness.ir.python import extract_python_facts
 from shockharness.roles import ROLE_GENERATED, ROLE_PRODUCTION, ROLE_TEST
 from shockharness.rules.verification import (
@@ -46,6 +46,8 @@ def file(path: str, text: str, role: str) -> FileVerification:
         facts=facts.verification,
         language="python" if path.endswith(".py") else "javascript",
         imports=facts.imports,
+        rust=NO_RUST_STRUCTURE,
+        rust_library="",
     )
 
 
@@ -58,6 +60,8 @@ def failed(path: str, role: str) -> FileVerification:
         facts=NO_VERIFICATION,
         language="python",
         imports=(),
+        rust=NO_RUST_STRUCTURE,
+        rust_library="",
     )
 
 
@@ -347,6 +351,8 @@ def test_disabled_rules_and_family() -> None:
         facts=head.facts,
         language=head.language,
         imports=head.imports,
+        rust=NO_RUST_STRUCTURE,
+        rust_library="",
     )
     found = compare([], [partly])
     assert sorted(f.rule_id for f in found) == ["VERIFY002", "VERIFY004"]

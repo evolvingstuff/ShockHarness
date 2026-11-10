@@ -21,6 +21,11 @@ Recognised (C# comments, G4): ``// ReSharper disable X, Y`` (region),
 compiler's own ``#pragma warning disable``, ``#nullable disable`` and
 ``[SuppressMessage]`` are syntax, not comments, and are read in ir/csharp_verification.py.
 
+Rust (R4): the compiler's ``#[allow(...)]`` and ``#[expect(...)]`` are syntax, read in
+ir/rust_verification.py; :func:`rust_directive` classifies them. One that names a lint group
+(``warnings``, ``clippy::all``) or covers a whole file (``#![allow(...)]`` at the top of a
+file) is blanket.
+
 Every language: ``shockharness: ignore[RULE] reason="..."``.
 
 ``@ts-expect-error`` names no codes and is therefore blanket, although it fails when
@@ -57,6 +62,29 @@ TOOL_RESHARPER = "resharper-disable"
 TOOL_PRAGMA_WARNING = "pragma-warning"  # C#'s #pragma warning disable
 TOOL_NULLABLE_DISABLE = "nullable-disable"  # C#'s #nullable disable
 TOOL_SUPPRESS_MESSAGE = "suppress-message"  # C#'s [SuppressMessage(...)]
+TOOL_RUST_ALLOW = "rust-allow"  # Rust's #[allow(...)] and #![allow(...)]
+TOOL_RUST_EXPECT = "rust-expect"  # Rust's #[expect(...)], which fails when nothing fires
+# Lints that stand for many: rustc's groups and Clippy's.
+RUST_LINT_GROUPS = frozenset(
+    {
+        "warnings",
+        "unused",
+        "nonstandard_style",
+        "future_incompatible",
+        "let_underscore",
+        "rust_2018_idioms",
+        "clippy::all",
+        "clippy::correctness",
+        "clippy::suspicious",
+        "clippy::style",
+        "clippy::complexity",
+        "clippy::perf",
+        "clippy::pedantic",
+        "clippy::nursery",
+        "clippy::restriction",
+        "clippy::cargo",
+    }
+)
 
 CODE_SPLIT = re.compile(r"[\s,]+")
 BLANKET_CODES = frozenset({"all"})
@@ -288,6 +316,24 @@ def javascript_directives(comments: Sequence[Comment]) -> tuple[SuppressionDirec
 
 def csharp_directives(comments: Sequence[Comment]) -> tuple[SuppressionDirective, ...]:
     return _collect(comments, _csharp_comment)
+
+
+def rust_directives(comments: Sequence[Comment]) -> tuple[SuppressionDirective, ...]:
+    """Rust's comments hold only ShockHarness's own directive; its lints are attributes."""
+    return _collect(comments, _shockharness)
+
+
+def rust_directive(
+    tool: str, scope: str, codes: tuple[str, ...], text: str, span: Span
+) -> SuppressionDirective:
+    """An ``#[allow]``/``#[expect]``: narrow when it names lints, none of them a group, on
+    one item rather than a whole file."""
+    narrow = (
+        _narrow(codes)
+        and scope != DIRECTIVE_SCOPE_FILE
+        and not any(code in RUST_LINT_GROUPS for code in codes)
+    )
+    return _directive(tool, scope, codes, narrow, text, span)
 
 
 def directive(

@@ -55,7 +55,13 @@ from shockharness.loosening import is_remedy, loosenings, scope_changes
 from shockharness.roles import FILE_ROLES_KEY, ROLE_PRODUCTION, ROLE_TEST, role_classifier
 from shockharness.rules.dotnet_settings import dotnet_setting_files, is_dotnet_settings
 from shockharness.rules.registry import VERIFY003
-from shockharness.rules.tool_configs import TOOL_CONFIG_FILES, read_tool_settings, tool_loosenings
+from shockharness.rules.rust_settings import is_rust_settings, rust_setting_files
+from shockharness.rules.tool_configs import (
+    TOOL_CONFIG_FILES,
+    ToolLoosening,
+    read_tool_settings,
+    tool_loosenings,
+)
 from shockharness.rules.workflows import (
     WORKFLOW_DIRECTORY,
     WORKFLOW_SUFFIXES,
@@ -267,7 +273,7 @@ def take_snapshot(
         path = export_root / name
         if path.is_file():
             _read_into(path, name, texts, errors)
-    for name in dotnet_setting_files(export_root):
+    for name in (*dotnet_setting_files(export_root), *rust_setting_files(export_root)):
         _read_into(export_root / name, name, texts, errors)
     workflows_checked = prefix == ""
     if workflows_checked:
@@ -543,12 +549,28 @@ def _dropped_files(
     ]
 
 
+BUILD_SETTINGS = (is_dotnet_settings, is_rust_settings)
+
+
+def _is_build_settings(path: str) -> bool:
+    """A .NET or Rust build's settings, read wherever they are in the tree."""
+    return any(read(path) for read in BUILD_SETTINGS)
+
+
+def _loosening_line(text: str, item: ToolLoosening) -> int:
+    """The first line naming what was loosened: the item, its setting, its last word."""
+    setting, _equals, _value = item.item.partition("=")  # dotnet.checks: Nullable=enable
+    _key, _space, last_word = item.item.rpartition(" ")  # [lints.clippy] unwrap_used
+    _family, _dot, category = item.category.rpartition(".")
+    return _first_line_mentioning(text, (item.item, setting, last_word, category))
+
+
 def _tool_findings(
     base: PolicySnapshot, head: PolicySnapshot, short: str, severity: str
 ) -> list[Finding]:
     findings: list[Finding] = []
-    dotnet = sorted(p for p in {*base.texts, *head.texts} if is_dotnet_settings(p))
-    for name in (*TOOL_CONFIG_FILES, *dotnet):
+    builds = sorted(p for p in {*base.texts, *head.texts} if _is_build_settings(p))
+    for name in (*TOOL_CONFIG_FILES, *builds):
         base_text = _text_at(base.texts, name)
         head_text = _text_at(head.texts, name)
         if base_text == head_text or base_text is None:
@@ -572,11 +594,7 @@ def _tool_findings(
             )
             continue
         for item in tool_loosenings(before, after):
-            setting, _equals, _value = item.item.partition("=")  # dotnet.checks: Nullable=enable
-            line = _first_line_mentioning(
-                anchor_text,
-                (item.item, setting, item.category.split(".")[len(item.category.split(".")) - 1]),
-            )
+            line = _loosening_line(anchor_text, item)
             findings.append(
                 policy_finding(
                     name,

@@ -92,7 +92,7 @@ def _join(prefix: str, name: str) -> str:
     return f"{prefix}{DOT}{name}"
 
 
-def _candidates(path: str, module: RustModule) -> list[str]:
+def module_candidates(path: str, module: RustModule) -> list[str]:
     """The files ``mod name;`` in ``path`` can be."""
     directory = posixpath.dirname(path)
     if module.path is not None:
@@ -154,7 +154,7 @@ class RustIndex:
             parent.children[module.name] = key
             self.modules[key].parent = parent.key
             return
-        for candidate in _candidates(path, module):
+        for candidate in module_candidates(path, module):
             if candidate in self.sources:
                 parent.children[module.name] = (candidate, "")
                 self.modules[(candidate, "")].parent = parent.key

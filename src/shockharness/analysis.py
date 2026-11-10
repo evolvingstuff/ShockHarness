@@ -59,6 +59,7 @@ from shockharness.godot_project import load_godot_projects
 from shockharness.ir.csharp import extract_csharp_facts
 from shockharness.ir.javascript import extract_javascript_facts, extract_typescript_facts
 from shockharness.ir.model import (
+    NO_RUST_STRUCTURE,
     NO_VERIFICATION,
     UNIT_CLASS,
     UNIT_METHOD,
@@ -916,6 +917,7 @@ def verification_input(pending: PendingFile) -> FileVerification:
     failure: str | None = None
     facts = NO_VERIFICATION
     imports: tuple[ImportFact, ...] = ()
+    rust = NO_RUST_STRUCTURE
     if pending.failed:
         failure = pending.status
         if pending.error is not None:
@@ -924,6 +926,7 @@ def verification_input(pending: PendingFile) -> FileVerification:
         assert pending.facts is not None
         facts = pending.facts.verification
         imports = pending.facts.imports
+        rust = pending.facts.rust_structure
     return FileVerification(
         path=pending.path,
         role=pending.role,
@@ -932,6 +935,8 @@ def verification_input(pending: PendingFile) -> FileVerification:
         facts=facts,
         language=pending.language,
         imports=imports,
+        rust=rust,
+        rust_library=pending.rust_library,
     )
 
 

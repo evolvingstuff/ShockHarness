@@ -1186,12 +1186,13 @@ cached per file, and a checker configured elsewhere is not part of that file's k
 **Measured:** MetaList configures `[tool.mypy]` (since the backlog's measurement) and gets
 no finding. ShockHarness itself gets one: 2,226 of 2,226 functions annotated, no checker.
 
-### Rust (R1 to R3)
+### Rust (R1 to R4)
 
-Spec 21.1 decisions 57 to 59, milestones R1 to R3 of [proposal-rust.md](proposal-rust.md).
+Spec 21.1 decisions 57 to 60, milestones R1 to R4 of [proposal-rust.md](proposal-rust.md).
 Opt-in (`**/*.rs`). MAGIC001-MAGIC005, CPLX001-CPLX006, SUPP001, SUPP002, EXC001, EXC002,
 DEF002, DEF004-DEF006, STUB001-STUB003, BOOL001, PROCESS001, SLEEP001, STATE001, ASYNC001,
-ASYNC002, DUP001 and DUP002 run on Rust; every other rule is listed under `coverage.rules_not_applicable.rust`. Syntax only: no
+ASYNC002, DUP001, DUP002, VERIFY001-VERIFY004, VERIFY006, ROLE001 and TYPE001 run on Rust;
+every other rule is listed under `coverage.rules_not_applicable.rust`. Syntax only: no
 `rustc`, no `cargo`, no macro expansion.
 
 * **Silenced errors (EXC001, EXC002, DEF005).** `std::panic::catch_unwind` is the one real
@@ -1234,6 +1235,36 @@ ASYNC002, DUP001 and DUP002 run on Rust; every other rule is listed under `cover
   future never runs), and `rules.async_lifecycle.rust_future_apis`; a dropped handle of
   `tokio::spawn` and its siblings.
 * **DUP001, DUP002 (R3).** Function shapes, opt-in as elsewhere; not a method of a trait impl.
+* **Tests (R4: VERIFY001, VERIFY004, ROLE001).** A test case is a function with `#[test]`,
+  `#[tokio::test]` and the other test attributes, `#[rstest]`, `#[test_case(...)]` or
+  `#[bench]`; a `fn` in `proptest! { ... }`; or an item-level macro named with `test` that
+  defines one (ripgrep's `rgtest!(name, ...)`). Assertions: `assert*!`, `debug_assert*!`,
+  `prop_assert*!`, any macro or call named `*_assert*` or `assert_*` (`assert_matches!`,
+  `insta::assert_snapshot!`, `cmd.assert()`), and `#[should_panic]`. Tautologies:
+  `assert!(true)` and `assert_eq!(x, x)`. Skips: `#[ignore]`, `#[ignore = "..."]`,
+  `#[cfg_attr(cond, ignore)]`. VERIFY001 and VERIFY004 judge the inline tests of production
+  files too (`#[cfg(test)]` modules, the test regions). ROLE001 does not judge a test file that
+  declares other files as modules (`tests/tests.rs` with `mod util;`) nor the files it
+  declares: they are one test crate.
+* **VERIFY002 (R4).** `#[allow(...)]` and `#[expect(...)]` on an item, also under
+  `#[cfg_attr(cond, allow(...))]`; `reason = "..."` is not a lint. Blanket: naming a lint
+  group (`warnings`, `unused`, `nonstandard_style`, `clippy::all`, `clippy::pedantic` and the
+  other Clippy groups), or `#![allow(...)]` at the top of a file, which covers the file (a
+  crate root's, the crate).
+* **VERIFY003 (R4).** Every `Cargo.toml` (`[lints.rust]`, `[lints.clippy]`, `[lints.rustdoc]`,
+  `[workspace.lints.*]`, a word or `{ level = ... }`; `[lints] workspace = true`),
+  `clippy.toml` or `.clippy.toml` (a threshold raised: a number under a key ending in
+  `-threshold` or `-limit` or starting with `max-`; a `disallowed-*` entry removed; an
+  `allow-*` switch turned on), `.cargo/config.toml` or `.cargo/config` (`-D`, `-W`, `-F`, `-A`
+  and their long forms in the `rustflags` of `[build]` and `[target.*]`; `--cap-lints`
+  added), and a crate root beside a manifest (`src/lib.rs`, `src/main.rs`: `#![deny(...)]`,
+  `#![forbid(...)]`, `#![warn(...)]`). A lint's level going down (`forbid` > `deny` > `warn` >
+  `allow`) or a level above `allow` removed is looser.
+* **TYPE001 (R4).** `unsafe` blocks, fns, impls and traits (`report_unsafe`);
+  `mem::transmute` and `as` to `u8`, `i8`, `u16`, `i16`, `u32` or `i32` of a value that is not
+  a literal (`report_cast`); a whole file's `#![allow(...)]` of `warnings`,
+  `unused_must_use`, `clippy::all`, `clippy::correctness` or `clippy::suspicious`
+  (`report_type_ignore`). Production code only, so not inside test regions.
 * **MAGIC002-MAGIC005.** A macro's string and `.expect("...")` are messages. Strings in
   attributes and opaque macros are not read. MAGIC003 uses `rules.sentinels.rust_index_callees`.
   MAGIC005: `"  ".len()`, `"30".parse()`, `i32::from_str("30")`, and numbers in a literal given
@@ -1273,7 +1304,11 @@ standard macros (3,135 of 3,149 sites; the 14 others are `tracing`'s field synta
 8.4% opaque, 6% of it ripgrep's own `rgtest!`. MAGIC001 reports 981 numbers, and 152 once
 `roles = ["test"]` disables it, so 829 are in test code; read in a sample of 24 the 152 are
 real numbers (buffer sizes, indices, `ExitCode::from(2)`). CPLX001: 19; CPLX002: 34;
-CPLX003: 4; CPLX004: 13; CPLX006: 59.
+CPLX003: 4; CPLX004: 13; CPLX006: 59. R4: 734 test cases (ripgrep 535, fd 184, mini-redis
+15), 48 with no assertion (benches, smoke tests and ripgrep's builder helpers); TYPE001 7 (6
+`unsafe`, 1 `c as u32`); ROLE001 none, after 12 on ripgrep before test crates and test macros
+were read. A `diff` over the last 300 commits of fd and of ripgrep: one VERIFY002 (an
+`#[allow(unused)]` added in fd), no VERIFY001, VERIFY003, VERIFY004 or VERIFY006.
 
 ### C# in the verification, type and test rules (G4)
 

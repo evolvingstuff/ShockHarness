@@ -22,6 +22,13 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
   `#[path]` and every `Cargo.toml`; calls through paths, `self`, `Self`, `Type::f` and stated
   types. CPLX005, STUB002, STATE001, ASYNC001, ASYNC002, DUP001 and DUP002 run on Rust. New key
   `rules.async_lifecycle.rust_future_apis`. Cache schema "41".
+- **Rust tests, suppressions, type escapes and build settings (milestone R4, decision 60).**
+  VERIFY001, VERIFY002, VERIFY003, VERIFY004, VERIFY006, ROLE001 and TYPE001 run on Rust:
+  `#[test]` and the other test attributes, `proptest!` and test-defining macros; `#[ignore]`;
+  `#[allow]`/`#[expect]`; `unsafe`, `mem::transmute` and narrowing `as`; lint levels in
+  `Cargo.toml`, `clippy.toml`, `.cargo/config.toml` and crate roots. VERIFY001 and VERIFY004
+  judge the inline tests of production files. New key `rules.types.report_unsafe`; new
+  suppression scope `item` in reports. Cache schema "42".
 
 ## [0.32.0] - 2026-10-27
 

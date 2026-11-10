@@ -8,6 +8,8 @@ at the analysis root: ``pyproject.toml`` ([tool.ruff], [tool.pytest.ini_options]
 ``.eslintrc`` is reported as not comparable). Flat-config ``eslint.config.js`` and
 ``package.json`` ``eslintConfig`` are not read. .NET (G4): every ``*.csproj``,
 ``Directory.Build.props`` and ``.editorconfig`` in the revision (rules/dotnet_settings.py).
+Rust (R4): every ``Cargo.toml``, ``clippy.toml`` and ``.cargo/config.toml``, and the crate
+roots beside a manifest (rules/rust_settings.py).
 
 Each file becomes a :class:`ToolSettings`: sets of items per category, numbers, and
 ESLint rule levels. :func:`tool_loosenings` says what got looser between two
@@ -21,12 +23,12 @@ import json
 import re
 import shlex
 import tomllib
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from shockharness.godot_project import PATH_KEY
-from shockharness.rules import dotnet_settings
+from shockharness.rules import dotnet_settings, rust_settings
 
 TOOL_CONFIG_FILES = (
     "pyproject.toml",
@@ -60,6 +62,8 @@ ADDED_IS_LOOSER = (
     "coverage.exclude_also",
     "eslint.ignorePatterns",
     "dotnet.NoWarn",
+    "clippy.allow",  # allow-unwrap-in-tests = true and the like
+    "cargo.cap-lints",
 )
 # Removing an item from one of these turns a check off (or narrows what is tested).
 REMOVED_IS_LOOSER = (
@@ -68,7 +72,10 @@ REMOVED_IS_LOOSER = (
     "pytest.testpaths",
     "dotnet.checks",  # Nullable=enable, TreatWarningsAsErrors=true and the like
     "dotnet.WarningsAsErrors",
+    "cargo.lints",  # [lints] workspace = true
+    *(f"clippy.{key}" for key in rust_settings.DISALLOWED),
 )
+CLIPPY_PREFIX = "clippy."  # a Clippy threshold among the numbers: raising it is looser
 FAIL_UNDER = "coverage.fail_under"
 # Strictest first; a later level is looser. Numeric levels are read as strings.
 ESLINT_LEVELS = {
@@ -96,6 +103,8 @@ class ToolSettings:
     # .NET: AnalysisMode / AnalysisLevel -> all ... none; an .editorconfig severity key ->
     # error ... none (rules/dotnet_settings.py)
     dotnet_levels: Mapping[str, str]
+    # Rust: a lint in Cargo.toml, rustflags or a crate root -> forbid ... allow
+    rust_levels: Mapping[str, str]
 
 
 @dataclass(frozen=True)
@@ -111,6 +120,7 @@ class _Builder:
         self.numbers: dict[str, float] = {}
         self.eslint_rules: dict[str, str] = {}
         self.dotnet_levels: dict[str, str] = {}
+        self.rust_levels: dict[str, str] = {}
 
     def add(self, category: str, items: Iterable[str]) -> None:
         if category not in self.sets:
@@ -128,6 +138,7 @@ class _Builder:
             numbers=dict(self.numbers),
             eslint_rules=dict(self.eslint_rules),
             dotnet_levels=dict(self.dotnet_levels),
+            rust_levels=dict(self.rust_levels),
         )
 
 
@@ -240,12 +251,20 @@ def _coverage(builder: _Builder, run: Mapping[str, Any], report: Mapping[str, An
         builder.number(FAIL_UNDER, report["fail_under"])
 
 
-def _toml(name: str, text: str) -> tuple[ToolSettings | None, str | None]:
+def _parsed_toml(name: str, text: str) -> tuple[dict[str, Any] | None, str | None]:
+    """(the document, the error): one is set."""
     # Boundary (declared in .shockharness.toml): a tool's configuration file is external input.
     try:
         document = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
         return None, f"{name} is not valid TOML: {exc}"
+    return document, None
+
+
+def _toml(name: str, text: str) -> tuple[ToolSettings | None, str | None]:
+    document, error = _parsed_toml(name, text)
+    if document is None:
+        return None, error
     builder = _Builder()
     if name != "pyproject.toml":
         _ruff(builder, document)
@@ -351,11 +370,42 @@ def _dotnet(name: str, text: str) -> ToolSettings:
     return builder.build()
 
 
+def _rust_document(builder: _Builder, name: str, document: Mapping[str, Any]) -> None:
+    if dotnet_settings.file_name(name) == rust_settings.MANIFEST:
+        builder.rust_levels.update(rust_settings.manifest_levels(document))
+        builder.add("cargo.lints", rust_settings.manifest_switches(document))
+        return
+    if dotnet_settings.file_name(name) in rust_settings.CLIPPY_FILES:
+        for key, value in rust_settings.clippy_thresholds(document).items():
+            builder.number(f"{CLIPPY_PREFIX}{key}", value)
+        for key, entries in rust_settings.clippy_disallowed(document).items():
+            builder.add(f"{CLIPPY_PREFIX}{key}", entries)
+        builder.add("clippy.allow", rust_settings.clippy_allowances(document))
+        return
+    levels, caps = rust_settings.rustflag_settings(document)
+    builder.rust_levels.update(levels)
+    builder.add("cargo.cap-lints", caps)
+
+
+def _rust(name: str, text: str) -> tuple[ToolSettings | None, str | None]:
+    builder = _Builder()
+    if rust_settings.is_crate_root(name):
+        builder.rust_levels.update(rust_settings.crate_levels(text))
+        return builder.build(), None
+    document, error = _parsed_toml(name, text)
+    if document is None:
+        return None, error
+    _rust_document(builder, name, document)
+    return builder.build(), None
+
+
 def read_tool_settings(name: str, text: str) -> tuple[ToolSettings | None, str | None]:
-    """Parse one of :data:`TOOL_CONFIG_FILES`, or a .NET settings file (any path).
+    """Parse one of :data:`TOOL_CONFIG_FILES`, or a .NET or Rust settings file (any path).
     Returns (settings, error); one is set."""
     if dotnet_settings.is_dotnet_settings(name):
         return _dotnet(name, text), None
+    if rust_settings.is_rust_settings(name):
+        return _rust(name, text)
     if name in ("pyproject.toml", "ruff.toml", ".ruff.toml"):
         return _toml(name, text)
     if name in (".eslintrc.json", ".eslintrc"):
@@ -380,6 +430,19 @@ def _set_loosenings(before: ToolSettings, after: ToolSettings) -> list[ToolLoose
     for category in REMOVED_IS_LOOSER:
         for item in sorted(_difference(before, after, category)):
             found.append(ToolLoosening(category, item, f"{category} no longer includes {item!r}"))
+    return found
+
+
+def _raised_thresholds(before: ToolSettings, after: ToolSettings) -> list[ToolLoosening]:
+    """A Clippy threshold raised: more code passes the lint."""
+    found: list[ToolLoosening] = []
+    for category, old_bar in sorted(before.numbers.items()):
+        if not category.startswith(CLIPPY_PREFIX) or category not in after.numbers:
+            continue
+        new_bar = after.numbers[category]
+        if new_bar > old_bar:
+            message = f"{category} raised from {old_bar:g} to {new_bar:g}"
+            found.append(ToolLoosening(category, f"{new_bar:g}", message))
     return found
 
 
@@ -421,21 +484,29 @@ def _dotnet_order(key: str) -> tuple[str, ...]:
     return dotnet_settings.SEVERITY_ORDER
 
 
-def _dotnet_loosenings(before: ToolSettings, after: ToolSettings) -> list[ToolLoosening]:
-    """An analysis mode or an analyzer severity turned down, or a severity removed."""
+def _rust_order(_key: str) -> tuple[str, ...]:
+    return rust_settings.LEVEL_ORDER
+
+
+def _level_loosenings(
+    before: Mapping[str, str],
+    after: Mapping[str, str],
+    category: str,
+    order_of: Callable[[str], tuple[str, ...]],
+) -> list[ToolLoosening]:
+    """A level turned down, or a level above the lowest removed."""
     found: list[ToolLoosening] = []
-    for key, old_level in sorted(before.dotnet_levels.items()):
-        order = _dotnet_order(key)
+    for key, old_level in sorted(before.items()):
+        order = order_of(key)
         if old_level == order[len(order) - 1]:
             continue
-        if key not in after.dotnet_levels:
-            message = f"{key} ({old_level}) was removed"
-            found.append(ToolLoosening("dotnet.levels", key, message))
+        if key not in after:
+            found.append(ToolLoosening(category, key, f"{key} ({old_level}) was removed"))
             continue
-        new_level = after.dotnet_levels[key]
+        new_level = after[key]
         if order.index(new_level) > order.index(old_level):
             message = f"{key} turned down from {old_level} to {new_level}"
-            found.append(ToolLoosening("dotnet.levels", key, message))
+            found.append(ToolLoosening(category, key, message))
     return found
 
 
@@ -444,8 +515,12 @@ def tool_loosenings(before: ToolSettings, after: ToolSettings) -> list[ToolLoose
     return [
         *_set_loosenings(before, after),
         *_fail_under(before, after),
+        *_raised_thresholds(before, after),
         *_eslint_loosenings(before, after),
-        *_dotnet_loosenings(before, after),
+        *_level_loosenings(
+            before.dotnet_levels, after.dotnet_levels, "dotnet.levels", _dotnet_order
+        ),
+        *_level_loosenings(before.rust_levels, after.rust_levels, "rust.levels", _rust_order),
     ]
 
 

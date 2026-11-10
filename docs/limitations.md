@@ -421,13 +421,17 @@ Stated so that a clean report is never read as more than it is.
 * Declaration files (`**/*.d.ts`) are excluded by default; listing one
   explicitly analyzes it like any TypeScript file.
 
-## Rust (milestones R1 to R3)
+## Rust (milestones R1 to R4)
 
 * **Opt-in and partial.** MAGIC001-MAGIC005, CPLX001-CPLX004, CPLX006, SUPP001, SUPP002,
   EXC001, EXC002, DEF002, DEF004-DEF006, STUB001-STUB003, BOOL001, PROCESS001, SLEEP001, CPLX005,
-  STATE001, ASYNC001, ASYNC002, DUP001 and DUP002 run on `.rs` files. Every other rule has no
-  Rust facts yet: `coverage.rules_not_applicable.rust`
-  lists them, and the text report prints a warning naming them.
+  STATE001, ASYNC001, ASYNC002, DUP001, DUP002, VERIFY001-VERIFY004, VERIFY006, ROLE001 and
+  TYPE001 run on `.rs` files. Every other rule has no Rust facts:
+  `coverage.rules_not_applicable.rust` lists them, and the text report prints a warning
+  naming them. Not ported: DEAD001/DEAD002 (rustc's `dead_code`), RESULT001 (rustc's
+  `unused_must_use`), DEF001, DEF003, EXC003-EXC006, IMPORT001 and ASSERT002 (no Rust form),
+  VERIFY005 (no Rust mocking of project functions to follow), TYPE002 (Rust is always
+  type-checked).
 * **Syntax only.** No `rustc`, no `cargo`, no rust-analyzer, no macro expansion, no types.
   `#[cfg(...)]` is read only to find test code: both sides of a `cfg` are analyzed.
 * **Macros.** Only the standard macros listed in docs/rules.md are read as expressions, and
@@ -464,6 +468,25 @@ Stated so that a clean report is never read as more than it is.
   EXC002's: the future never runs, and the result is discarded.
 * **DUP001/DUP002 (R3)** leave out the methods of `impl Trait for T`, whose shape the trait
   dictates.
+* **Tests (R4)** are found by attribute and by name. A test defined by a project macro is
+  seen only when the macro's name contains `test` and it is invoked where an item goes; its
+  name is its first argument. Assertions inside other project macros (ripgrep's `eqnice!`)
+  are not counted, so such a test has none, which VERIFY004 only reports when the count
+  falls from above zero. A helper that asserts under another name is not an assertion.
+* **ROLE001 (R4)** knows a test crate's modules from its `mod` declarations; a test file
+  included any other way (`include!`, `#[path]` from outside `tests/`) can look empty.
+* **VERIFY002 (R4)** reads `#[allow]` and `#[expect]`, and `cfg_attr` one level deep. Lints
+  set in `Cargo.toml` or `rustflags` are VERIFY003's. `#[expect(...)]`, which fails when the
+  lint no longer fires, is classified like `#[allow(...)]`.
+* **VERIFY003 (R4)** reads `Cargo.toml` and the other files as written: `[lints]` inherited
+  from a workspace is compared in the workspace's manifest, a lint newly set to `allow` that
+  was not set before is not reported (VERIFY002 sees an `#![allow]`), and a removed Clippy
+  threshold is not reported (its default may be stricter or looser). Only `src/lib.rs` and
+  `src/main.rs` count as crate roots; `[lib] path` and `[[bin]]` paths are not followed for
+  this. `RUSTFLAGS` set in CI or the environment is not read.
+* **TYPE001 (R4)** has no types: `as u32` is reported whatever the value's type, including a
+  `u8` widened to `u32`, and `as u64` or `as usize` never are. An `unsafe fn` is reported at
+  its declaration and each `unsafe` block in it again.
 * **Test regions** are found from attributes in the file. A `#[cfg(test)] mod helpers;`
   declared elsewhere makes `helpers.rs` test code, which R1 cannot see without the module
   graph: the default globs cover `tests.rs` and `tests/`, and others need a `file_roles`

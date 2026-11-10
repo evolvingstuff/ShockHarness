@@ -35,6 +35,7 @@ from shockharness.findings import (
 from shockharness.gating.baseline import assign_fingerprints
 from shockharness.ir.model import (
     DIRECTIVE_SCOPE_FILE,
+    DIRECTIVE_SCOPE_ITEM,
     DIRECTIVE_SCOPE_LINE,
     DIRECTIVE_SCOPE_NEXT_LINE,
     DIRECTIVE_SCOPE_REGION,
@@ -44,13 +45,21 @@ from shockharness.ir.model import (
     NO_VERIFICATION,
     CaseFact,
     ImportFact,
+    RustStructure,
     SkipMarker,
     Span,
     SuppressionDirective,
     VerificationFacts,
 )
-from shockharness.roles import ROLE_GENERATED, ROLE_TEST, ROLE_VENDOR, ROLES
-from shockharness.rules.registry import VERIFY001, VERIFY002, VERIFY004, VERIFY006, RuleSpec
+from shockharness.roles import ROLE_GENERATED, ROLE_PRODUCTION, ROLE_TEST, ROLE_VENDOR, ROLES
+from shockharness.rules.registry import (
+    RUST,
+    VERIFY001,
+    VERIFY002,
+    VERIFY004,
+    VERIFY006,
+    RuleSpec,
+)
 
 COVERAGE_ANALYZED = "analyzed"
 COVERAGE_DISABLED = "disabled"
@@ -70,6 +79,10 @@ ROLE_SCOPES: Mapping[str, frozenset[str]] = {
     VERIFY004.rule_id: frozenset({ROLE_TEST}),
     VERIFY006.rule_id: frozenset({ROLE_TEST}),
 }
+# Rust's unit tests live in the production file they test (role regions, decision 57): the
+# markers and cases of its production files are judged as a test file's are.
+INLINE_TEST_LANGUAGES = frozenset({RUST})
+INLINE_TEST_RULES = frozenset({VERIFY001.rule_id, VERIFY004.rule_id})
 MARKER_EFFECTS = {
     MARKER_SKIP: "the test no longer runs",
     MARKER_XFAIL: "its failure no longer fails the run",
@@ -85,6 +98,7 @@ SCOPE_PHRASES = {
     DIRECTIVE_SCOPE_NEXT_LINE: "on the next line",
     DIRECTIVE_SCOPE_REGION: "until it is re-enabled",
     DIRECTIVE_SCOPE_FILE: "in the whole file",
+    DIRECTIVE_SCOPE_ITEM: "on the item it is attached to",
 }
 
 Item = TypeVar("Item")
@@ -101,6 +115,8 @@ class FileVerification:
     facts: VerificationFacts
     language: str
     imports: tuple[ImportFact, ...]  # what VERIFY006 resolves at the base revision
+    rust: RustStructure  # a Rust file's modules and uses, which VERIFY006 resolves too
+    rust_library: str  # the crate's name when the file is a Rust library's root, else ""
 
 
 @dataclass(frozen=True)
@@ -229,6 +245,12 @@ def _verify002(
                 f"(not present {context.base_label}; reported because "
                 "rules.verification.report_narrow_suppressions = true)"
             )
+        elif len(directive.codes) > 0:
+            message = (
+                f"blanket suppression {directive.text} added: it silences "
+                f"{', '.join(directive.codes)} {where}, a group of checks or a whole file at "
+                f"once (not present {context.base_label})"
+            )
         else:
             message = (
                 f"blanket suppression {directive.text} added: it names no specific rule "
@@ -310,7 +332,9 @@ def _verify006(
     deleted = _deleted_tests(base, head, renames)
     if len(deleted) == 0:
         return []
-    targets = resolved_imports([(f.path, f.language, f.imports) for f in base.values()])
+    targets = resolved_imports(
+        [(f.path, f.language, f.imports, f.rust, f.rust_library) for f in base.values()]
+    )
     present = frozenset(head) | frozenset(renames.head_to_base.values())
     unknown: str | None = None
     if not renames.available:
@@ -333,12 +357,22 @@ def _verify006(
     return found
 
 
+def _in_scope(rule_id: str, file: FileVerification) -> bool:
+    if file.role in ROLE_SCOPES[rule_id]:
+        return True
+    return (
+        rule_id in INLINE_TEST_RULES
+        and file.language in INLINE_TEST_LANGUAGES
+        and file.role == ROLE_PRODUCTION
+    )
+
+
 def _applied_rules(file: FileVerification) -> tuple[str, ...]:
     return tuple(
         rule.rule_id
         for rule in VERIFICATION_RULES
         if rule.rule_id not in file.disabled
-        and file.role in ROLE_SCOPES[rule.rule_id]
+        and _in_scope(rule.rule_id, file)
         and file.language in rule.languages
     )
 

@@ -69,14 +69,18 @@ def is_dotnet_settings(path: str) -> bool:
     return name.endswith(PROJECT_SUFFIX) or name in (PROPS_FILE, EDITORCONFIG)
 
 
+def tree_files(root: Path, skipped: frozenset[str]) -> Iterator[str]:
+    """The relative path of every file under ``root`` outside ``skipped`` directories, in a
+    stable order."""
+    for current, directories, files in os.walk(root):
+        directories[:] = sorted(d for d in directories if d not in skipped)
+        for name in sorted(files):
+            yield (Path(current) / name).relative_to(root).as_posix()
+
+
 def dotnet_setting_files(root: Path) -> Iterator[str]:
     """The relative paths of the .NET settings files under ``root``, in a stable order."""
-    for current, directories, files in os.walk(root):
-        directories[:] = sorted(d for d in directories if d not in SKIPPED)
-        for name in sorted(files):
-            relative = (Path(current) / name).relative_to(root).as_posix()
-            if is_dotnet_settings(relative):
-                yield relative
+    return (relative for relative in tree_files(root, SKIPPED) if is_dotnet_settings(relative))
 
 
 def msbuild_properties(text: str) -> Properties:

@@ -18,10 +18,13 @@ from shockharness.ir.model import (
     CHECK_TRUE,
     CONFIDENCE_APPROXIMATE,
     CONFIDENCE_EXACT,
+    DIRECTIVE_SCOPE_FILE,
     RETRY_DECORATOR,
     TYPE_ESCAPE_ANY,
     TYPE_ESCAPE_CAST,
+    TYPE_ESCAPE_NARROWING,
     TYPE_ESCAPE_NON_NULL,
+    TYPE_ESCAPE_UNSAFE,
     CatalogFacts,
     ConstantPredicate,
     ImportFact,
@@ -33,6 +36,7 @@ from shockharness.ir.model import (
 from shockharness.ir.suppression_directives import (
     TOOL_NULLABLE_DISABLE,
     TOOL_PRAGMA_WARNING,
+    TOOL_RUST_ALLOW,
     TOOL_TS_EXPECT_ERROR,
     TOOL_TS_IGNORE,
     TOOL_TS_NOCHECK,
@@ -103,6 +107,10 @@ ESCAPE_MESSAGES = {
     TYPE_ESCAPE_NON_NULL: (
         "{name} (!) claims the value is never null or undefined without checking it: {text}"
     ),
+    TYPE_ESCAPE_UNSAFE: "{name} turns the compiler's memory-safety checks off here: {text}",
+    TYPE_ESCAPE_NARROWING: (
+        "{name} converts to a narrower integer and cuts the value without checking it fits: {text}"
+    ),
 }
 PYTHON_ESCAPE_NAMES = {
     TYPE_ESCAPE_ANY: "Any",
@@ -124,11 +132,22 @@ TYPESCRIPT_ESCAPE_NAMES = {
     TYPE_ESCAPE_CAST: "a type assertion",
     TYPE_ESCAPE_NON_NULL: "a non-null assertion",
 }
+RUST_ESCAPE_NAMES = {
+    TYPE_ESCAPE_CAST: "mem::transmute",
+    TYPE_ESCAPE_UNSAFE: "unsafe",
+    TYPE_ESCAPE_NARROWING: "as",
+}
 ESCAPE_NAMES = {
     PYTHON: PYTHON_ESCAPE_NAMES,
     TYPESCRIPT: TYPESCRIPT_ESCAPE_NAMES,
     CSHARP: CSHARP_ESCAPE_NAMES,
+    RUST: RUST_ESCAPE_NAMES,
 }
+# Rust (R4): a whole file's #![allow(...)] of a lint that stands for the compiler's or
+# Clippy's correctness checks.
+RUST_CHECK_LINTS = frozenset(
+    {"warnings", "unused_must_use", "clippy::all", "clippy::correctness", "clippy::suspicious"}
+)
 
 
 def _finding(
@@ -313,6 +332,9 @@ def _silencer(directive: SuppressionDirective) -> str | None:
     nullable = not directive.narrow or any(NULLABLE_WARNING.match(c) for c in directive.codes)
     if directive.tool == TOOL_PRAGMA_WARNING and nullable:
         return f"{directive.text} silences the compiler's null checking from here on"
+    checks = sorted(RUST_CHECK_LINTS.intersection(directive.codes))
+    if directive.tool == TOOL_RUST_ALLOW and directive.scope == DIRECTIVE_SCOPE_FILE and checks:
+        return f"{directive.text} turns {', '.join(checks)} off for the whole file"
     return None
 
 
@@ -325,6 +347,8 @@ def _type001(
         TYPE_ESCAPE_ANY: settings["report_any"] is True,
         TYPE_ESCAPE_CAST: settings["report_cast"] is True,
         TYPE_ESCAPE_NON_NULL: settings["report_non_null"] is True,
+        TYPE_ESCAPE_UNSAFE: settings["report_unsafe"] is True,
+        TYPE_ESCAPE_NARROWING: settings["report_cast"] is True,
     }
     names = ESCAPE_NAMES[language]
     for escape in facts.catalog.type_escapes:

@@ -53,7 +53,6 @@ from shockharness.ir.model import (
     IMPORT_REEXPORT,
     MODULE_SCOPE,
     NO_RECEIVER_FACTS,
-    NO_RUST_STRUCTURE,
     CallSite,
     ImportFact,
     ModuleBinding,
@@ -397,20 +396,23 @@ def _python_module_names(path: str, packages: set[str]) -> list[str]:
 
 
 def resolved_imports(
-    files: Sequence[tuple[str, str, tuple[ImportFact, ...]]],
+    files: Sequence[tuple[str, str, tuple[ImportFact, ...], RustStructure, str]],
 ) -> dict[str, frozenset[str]]:
-    """For each (path, language, imports), the analyzed files its imports resolve to, by
-    the module graph's rules, without building the call graph (VERIFY006)."""
+    """For each (path, language, imports, Rust structure, Rust library), the analyzed files
+    its imports resolve to, by the module graph's rules, without building the call graph
+    (VERIFY006). A Rust file's are the files its ``use`` declarations reach."""
     modules = [
-        ModuleInput(path, language, (), imports, (), NO_RECEIVER_FACTS, NO_RUST_STRUCTURE, "")
-        for path, language, imports in files
+        ModuleInput(path, language, (), imports, (), NO_RECEIVER_FACTS, rust, library)
+        for path, language, imports, rust, library in files
     ]
     index = _ModuleIndex(modules)
-    found: dict[str, frozenset[str]] = {}
+    found: dict[str, set[str]] = {}
     for module in modules:
         edges = [e for fact in module.imports for e in resolve_module_edges(index, module, fact)]
-        found[module.path] = frozenset(e.target for e in edges if e.target is not None)
-    return found
+        found[module.path] = {e.target for e in edges if e.target is not None}
+    for path, _used, target in _rust_index(modules).use_edges():
+        found[path].add(target)
+    return {path: frozenset(targets) for path, targets in found.items()}
 
 
 def resolve_module_edges(

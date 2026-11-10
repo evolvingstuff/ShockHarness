@@ -651,17 +651,22 @@ csharp_must_use = [
   ".Take/1",
 ]
 
-[tool.shockharness.rules.types]            # TYPE001 (Python and TypeScript)
+[tool.shockharness.rules.types]            # TYPE001 (Python, TypeScript, C#, Rust)
 enabled = true
 severity = "review"
 roles = ["production"]
 # Any / any in an annotation.
 report_any = true
-# cast(...) (Python); x as T and <T>x, except `as const` (TypeScript).
+# cast(...) (Python); x as T and <T>x, except `as const` (TypeScript); mem::transmute
+# and `as` to a narrower integer (Rust).
 report_cast = true
 # x! (TypeScript): asserts a value is not null or undefined.
 report_non_null = true
-# # type: ignore (Python); @ts-ignore, @ts-expect-error, @ts-nocheck (TypeScript).
+# unsafe blocks, fns, impls and traits (Rust).
+report_unsafe = true
+# # type: ignore (Python); @ts-ignore, @ts-expect-error, @ts-nocheck (TypeScript);
+# #nullable disable and nullable pragmas (C#); a whole file's #![allow(warnings)] or of
+# Clippy's correctness lints (Rust).
 report_type_ignore = true
 # TYPE002 (decision 33): Python annotations no type checker verifies. Reported when at
 # least this share of the production functions carry an annotation and no Python checker

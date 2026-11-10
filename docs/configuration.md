@@ -283,7 +283,8 @@ reason = "Save files live on the player's disk"
 `rules.processes.rust_process_apis`, `rules.sleep.rust_sleep_apis` and
 `rules.sentinels.rust_index_callees` work like the other languages' catalogs. Add `**/*.rs` to `include`, as for C# below. Cargo's `target/`
 is excluded either way. `coverage.rules_not_applicable.rust` lists the rules that do not run
-on Rust yet.
+on Rust yet. VERIFY003 compares every `Cargo.toml`, `clippy.toml` and `.cargo/config.toml`
+in the tree, and the crate roots beside a manifest, whether or not `.rs` is included (R4).
 
 **C# is opt-in (G1).** The default `include` does not list `**/*.cs`, so upgrading never
 starts analyzing a project's C# files on its own: only numbers, complexity, suppression
@@ -811,12 +812,15 @@ csharp_must_use = ["Mathf.Clamp", ".Trim", ".Normalized", ".Where", ...]   # C# 
 # C# since G3: rules.async_lifecycle.csharp_task_apis, rules.import_effects.csharp_operations,
 # rules.processes.csharp_process_apis, rules.sentinels.csharp_index_callees
 
-[tool.shockharness.rules.types]       # TYPE001, review; Python, TypeScript and C# (G4)
+[tool.shockharness.rules.types]       # TYPE001, review; Python, TypeScript, C# (G4), Rust (R4)
 report_any = true                     # Any / any / dynamic
-report_cast = true                    # cast(...); x as T, <T>x (not as const)
+report_cast = true                    # cast(...); x as T, <T>x (not as const); Rust's
+                                      # mem::transmute and `as u8` (to a narrower integer)
 report_non_null = true                # x! (TypeScript, C#; not C#'s null! or default!)
+report_unsafe = true                  # Rust: unsafe blocks, fns, impls and traits
 report_type_ignore = true             # # type: ignore; @ts-ignore, @ts-expect-error, @ts-nocheck;
-                                      # #nullable disable, #pragma warning disable CS86xx
+                                      # #nullable disable, #pragma warning disable CS86xx;
+                                      # Rust: #![allow(warnings)] and the like for a whole file
 annotated_share = 0.5                 # TYPE002: this share of production functions annotated...
 min_annotated_functions = 20          # ...and at least this many, with no type checker configured
 type002_severity = "review"           # TYPE002's severity (C#: a .csproj with Nullable off)

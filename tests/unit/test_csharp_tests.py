@@ -7,7 +7,7 @@ from typing import Any
 from shockharness.analysis import CACHE_BYPASSED, AnalysisOptions, analyze_text
 from shockharness.api import analyze_paths
 from shockharness.ir.csharp import extract_csharp_facts
-from shockharness.ir.model import VerificationFacts
+from shockharness.ir.model import NO_RUST_STRUCTURE, VerificationFacts
 from shockharness.roles import ROLE_TEST
 from shockharness.rules.verification import FileVerification, Renames, compare_revisions
 from shockharness.source import SourceText
@@ -108,6 +108,8 @@ def verification(text: str) -> FileVerification:
         facts=facts(text),
         language="csharp",
         imports=(),
+        rust=NO_RUST_STRUCTURE,
+        rust_library="",
     )
 
 

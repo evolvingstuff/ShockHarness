@@ -7307,3 +7307,56 @@ gate: PASS (exit 0)
 $ shockharness diff --base 97c4c40 --head HEAD
 0 new, 0 fixed, 195 unchanged finding(s); complexity regressions against base: 0
 ```
+
+## Milestone R4: Rust tests, suppressions, type escapes, build settings — DONE (2026-11-10)
+
+Tom's go-ahead ("Start R4"), spec 21.1 decision 60. `ir/rust_verification.py`,
+`ir/rust_escapes.py`, `rules/rust_settings.py`; cache schema "42". VERIFY001, VERIFY002,
+VERIFY003, VERIFY004, VERIFY006, ROLE001 and TYPE001 list Rust; with them, every rule the
+proposal planned for Rust runs on it.
+
+Choices made on the way:
+
+* **Inline tests are judged.** VERIFY001 and VERIFY004 apply only to test files elsewhere;
+  for Rust they apply to production files too, whose cases all come from `#[cfg(test)]` and
+  `#[test]` items (the role regions of R1). Without that, most of a Rust project's tests
+  would never be compared.
+* **Test crates and test macros (ROLE001).** ROLE001 first reported 12 ripgrep test files as
+  empty: ripgrep defines its tests with its own `rgtest!(name, |dir, cmd| ...)` and gathers
+  them from `tests/tests.rs` with `mod` declarations. An item-level macro named with `test`
+  now defines a case, and a test file that declares other files as modules, and those files,
+  are one test crate and not judged. Down to 0 on the three projects.
+* **Blanket suppressions.** `#[allow(x)]` on one item is narrow; naming a lint group
+  (`unused`, `warnings`, `clippy::all`) or `#![allow(...)]` at the top of a file is blanket.
+  VERIFY002's message for such a directive names what it silences instead of saying it
+  names no codes, and a Rust attribute's scope is the new `item` ("on the item it is
+  attached to").
+* **TYPE001 without types.** `as` is reported only to an integer narrower than 64 bits and
+  not of a literal; on the corpus that is one finding (`c as u32` in fd). `unsafe` gets its
+  own kind and switch, `report_unsafe`.
+* **VERIFY003.** One function now compares levels for .NET and Rust. Crate roots
+  (`src/lib.rs`, `src/main.rs` beside a `Cargo.toml`) are read as settings files for their
+  `#![deny(...)]`, by a regular expression; the TOML stays in `tool_configs.py`, the declared
+  exception boundary.
+
+Measured on ripgrep, fd and mini-redis (same commits): 734 test cases (535, 184, 15), 48 with
+no assertion (ripgrep's benches and `SearcherTester` builder tests, smoke tests); 23
+suppressions, 3 blanket (fd's `#[allow(unused)]`); 1 skip marker; no tautology. TYPE001 7
+(ripgrep 5 `unsafe`; fd 1 `unsafe`, 1 narrowing `as`); ROLE001 0. History deepened by 300
+commits on fd and ripgrep (the same clones, read only): `diff --base HEAD~300 --head HEAD`
+reports one VERIFY002 in fd (an `#[allow(unused)]` added to `src/config.rs`) and nothing
+from VERIFY001, VERIFY003, VERIFY004 or VERIFY006 on either. New tests:
+`tests/unit/test_rust_verification.py` (15), end to end through `diff` for VERIFY003 and
+VERIFY006.
+
+```text
+$ mypy
+Success: no issues found in 185 source files
+$ pytest -q -n auto
+1648 passed in 137.10s
+$ shockharness check .
+shockharness 0.32.0: 291 file(s), 291 analyzed, 0 failed; 195 finding(s), 8 suppressed
+gate: PASS (exit 0)
+$ shockharness diff --base 88acf4c --head HEAD
+0 new, 0 fixed, 195 unchanged finding(s); complexity regressions against base: 0
+```

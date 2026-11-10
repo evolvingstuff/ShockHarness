@@ -6,10 +6,12 @@ node anywhere in the tree is a parse failure (spec section 3), as for JavaScript
 The arguments of the standard macros are parsed as expressions (ir/rust_macros.py), and
 the parts of a file that are test code are recorded (ir/rust_regions.py). The analysis is
 syntax only: no ``rustc``, no ``cargo``, no macro expansion. Numbers, comments, functions
-and their complexity are read in R1; the other families have no Rust facts yet, their
-rules do not list Rust among their languages, and the report lists them as not applicable.
+and their complexity are read in R1; errors, defaults and stubs in R2; the module graph
+in R3; tests, lint suppressions and type escapes in R4. A family with no Rust facts does
+not list Rust among its rules' languages, and the report lists it as not applicable.
 """
 
+from dataclasses import replace
 from importlib import metadata
 
 import tree_sitter_rust
@@ -22,7 +24,6 @@ from shockharness.ir.model import (
     NO_DOM,
     NO_STUBS,
     NO_USAGE,
-    NO_VERIFICATION,
     Comment,
     ConstantDefinition,
     ModuleFacts,
@@ -31,6 +32,7 @@ from shockharness.ir.model import (
 )
 from shockharness.ir.rust_catches import collect_rust_catches
 from shockharness.ir.rust_defaults import collect_rust_defaults
+from shockharness.ir.rust_escapes import collect_rust_escapes
 from shockharness.ir.rust_functions import collect_rust_functions, scope_for
 from shockharness.ir.rust_macros import expand
 from shockharness.ir.rust_nodes import Field, Kind
@@ -41,6 +43,7 @@ from shockharness.ir.rust_regions import collect_test_regions
 from shockharness.ir.rust_shapes import collect_rust_shapes
 from shockharness.ir.rust_strings import collect_rust_strings
 from shockharness.ir.rust_structure import collect_rust_declarations
+from shockharness.ir.rust_verification import collect_rust_verification
 from shockharness.ir.tree_sitter_common import (
     every_operand_accepted,
     first_error,
@@ -104,10 +107,10 @@ def _module_facts(file: RustFile, root: Node, filename: str) -> ModuleFacts:
         functions=collect_rust_functions(source, root, comments, file.expanded),
         imports=declared.imports,
         bindings=declared.bindings,
-        verification=NO_VERIFICATION,
+        verification=collect_rust_verification(file, root, comments),
         guardrails=guardrails,
         asynchrony=declared.asynchrony,
-        catalog=catalog,
+        catalog=replace(catalog, type_escapes=collect_rust_escapes(file, root)),
         dataflow=NO_DATAFLOW,
         sentinels=sentinels,
         strings=strings,

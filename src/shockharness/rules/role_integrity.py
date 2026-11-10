@@ -7,7 +7,9 @@ claim "this is a test" is checked from two directions, in the cross-file phase:
   through a resolved edge of the module graph, ships that test-role code. The finding is
   at the import, in the production file;
 * **what it contains** (review by default): a test-role file whose verification facts
-  hold no test case, and that matches none of ``support_files``.
+  hold no test case, and that matches none of ``support_files``. In Rust (R4), a test file
+  that declares other files as modules (``mod util;``) gathers a test crate, and a file
+  another test file declares that way is one of its modules: neither is judged.
 
 The third direction (a change that newly classifies a production file as a test) needs a
 base revision and is VERIFY003's (rules/policy_integrity.py).
@@ -17,6 +19,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from shockharness.complexity.callgraph import CONFIDENCE_RESOLVED, CallGraph
+from shockharness.complexity.rust_calls import module_candidates
 from shockharness.findings import STATUS_VIOLATION, Finding
 from shockharness.globs import compile_globset
 from shockharness.ir.model import CONFIDENCE_APPROXIMATE, CONFIDENCE_EXACT, ModuleFacts, Span
@@ -98,14 +101,27 @@ def _imports_of_tests(
     return found
 
 
+def _test_crate_parts(files: Mapping[str, RoleFile]) -> frozenset[str]:
+    """Rust test files that gather modules from other files, and the files they gather."""
+    found: set[str] = set()
+    for file in files.values():
+        declared = [m for m in file.facts.rust_structure.modules if not m.inline]
+        if file.role != ROLE_TEST or len(declared) == 0:
+            continue
+        found.add(file.path)
+        found.update(c for module in declared for c in module_candidates(file.path, module))
+    return frozenset(found)
+
+
 def _empty_tests(files: Mapping[str, RoleFile], settings: Mapping[str, Any]) -> list[Finding]:
     support = compile_globset([str(g) for g in settings["support_files"]])
     severity = str(settings["empty_test_severity"])
+    gathered = _test_crate_parts(files)
     found: list[Finding] = []
     for file in files.values():
         if not file.applies or file.role != ROLE_TEST or support.matches(file.path):
             continue
-        if len(file.facts.verification.cases) > 0:
+        if len(file.facts.verification.cases) > 0 or file.path in gathered:
             continue
         found.append(
             _finding(

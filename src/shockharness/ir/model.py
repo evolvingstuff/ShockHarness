@@ -524,6 +524,7 @@ DIRECTIVE_SCOPE_LINE = "line"
 DIRECTIVE_SCOPE_NEXT_LINE = "next-line"
 DIRECTIVE_SCOPE_REGION = "region"  # an eslint-disable or coverage region until re-enabled
 DIRECTIVE_SCOPE_FILE = "file"
+DIRECTIVE_SCOPE_ITEM = "item"  # a Rust attribute: the item it is attached to (R4)
 
 
 @dataclass(frozen=True)
@@ -861,6 +862,8 @@ RETRY_DECORATOR = "decorator"
 TYPE_ESCAPE_ANY = "any"
 TYPE_ESCAPE_CAST = "cast"
 TYPE_ESCAPE_NON_NULL = "non_null"
+TYPE_ESCAPE_UNSAFE = "unsafe"  # Rust: an unsafe block, fn, impl or trait (R4)
+TYPE_ESCAPE_NARROWING = "narrowing"  # Rust: `x as u8`, which truncates without a check (R4)
 
 
 @dataclass(frozen=True)

@@ -392,8 +392,15 @@ def test_the_rules_that_run_on_rust() -> None:
         "ASYNC002",
         "DUP001",
         "DUP002",
+        "VERIFY001",
+        "VERIFY002",
+        "VERIFY003",
+        "VERIFY004",
+        "VERIFY006",
+        "ROLE001",
+        "TYPE001",
     }
-    assert "TYPE001" in registry.not_applicable_ids(registry.RUST)
+    assert "VERIFY005" in registry.not_applicable_ids(registry.RUST)
     assert registry.RUST in registry.PARTIAL_LANGUAGES
 
 
@@ -416,7 +423,7 @@ def test_rust_next_to_python_and_the_coverage_list(empty_root: Path, make_config
     config = make_config('include = ["**/*.rs", "**/*.py"]\n')
     report = analyze_paths([empty_root], empty_root, config, OPTIONS)
     assert [(f.rule_id, f.path) for f in report.findings] == [("MAGIC001", "lib.rs")]
-    assert "TYPE001" in report.coverage["rules_not_applicable"]["rust"]
+    assert "VERIFY005" in report.coverage["rules_not_applicable"]["rust"]
 
 
 @pytest.mark.parametrize(

@@ -472,6 +472,7 @@ CONFIG_SCHEMA = TableField(
                         "report_any": BoolField(),
                         "report_cast": BoolField(),
                         "report_non_null": BoolField(),
+                        "report_unsafe": BoolField(),
                         "report_type_ignore": BoolField(),
                         "annotated_share": NumberField(),
                         "min_annotated_functions": IntField(1),

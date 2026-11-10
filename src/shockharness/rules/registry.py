@@ -29,8 +29,11 @@ SUPPORTED_LANGUAGES = (*ALL_LANGUAGES, CSHARP, RUST)
 # per-file families of G3 part two.
 WITH_CSHARP = (*ALL_LANGUAGES, CSHARP)
 # The rules that run on Rust: numbers, unit complexity and suppression comments (R1);
-# errors, defaults, placeholders, processes and strings (R2); the module graph (R3).
+# errors, defaults, placeholders, processes and strings (R2); the module graph (R3); tests,
+# lint suppressions, type escapes and Cargo's settings (R4).
 WITH_RUST = SUPPORTED_LANGUAGES
+# VERIFY006 resolves a deleted test's imports: C#'s namespaces name no file, Rust's paths do.
+WITH_RUST_NOT_CSHARP = (*ALL_LANGUAGES, RUST)
 # Languages whose rule coverage is partial: the text report names the rules that do not
 # run on them (coverage.rules_not_applicable lists them for every language).
 PARTIAL_LANGUAGES = frozenset({CSHARP, RUST})
@@ -994,7 +997,7 @@ VERIFY001 = RuleSpec(
     config_section=VERIFICATION_SECTION,
     default_severity=SEVERITY_WARNING,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "A change adds a skip, expected-failure or focus marker to a test, taking tests "
         "out of the run while the suite still passes."
@@ -1011,7 +1014,9 @@ VERIFY001 = RuleSpec(
         "skipUnless / expectedFailure (also imported by name) on a test or test class, a "
         "pytestmark assignment at module or class level, and pytest.skip / pytest.xfail / "
         "self.skipTest called directly in a test body. JavaScript: describe / it / test "
-        "with .skip or .only, xdescribe / xit / xtest, fdescribe / fit. A marker counts as "
+        "with .skip or .only, xdescribe / xit / xtest, fdescribe / fit. Rust (R4): #[ignore], "
+        '#[ignore = "..."] and #[cfg_attr(cond, ignore)], also on the inline tests of a '
+        "production file (#[cfg(test)] modules, #[test] functions). A marker counts as "
         "added when its test, kind and text do not occur at the base revision (renames "
         "detected by git are followed)."
     ),
@@ -1049,7 +1054,7 @@ VERIFY002 = RuleSpec(
     config_section=VERIFICATION_SECTION,
     default_severity=SEVERITY_WARNING,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "A change adds a suppression comment that names no rule codes or covers a whole "
         "file, silencing every check of a linter, type checker or coverage tool there."
@@ -1065,7 +1070,10 @@ VERIFY002 = RuleSpec(
         "disable / disable-next / skip-file, # pragma: no cover / no branch, # mypy: "
         "ignore-errors. JavaScript: eslint-disable, eslint-disable-line, "
         "eslint-disable-next-line, @ts-ignore, @ts-expect-error, @ts-nocheck, istanbul "
-        "ignore, c8 / v8 ignore. Both: shockharness: ignore[...]. A directive that names at "
+        "ignore, c8 / v8 ignore. Rust (R4): #[allow(...)] and #[expect(...)] on an item, also "
+        "under cfg_attr; one naming a lint group (warnings, clippy::all) or covering a whole "
+        "file (#![allow(...)] at its top) is blanket. All: shockharness: ignore[...]. A "
+        "directive that names at "
         "least one code (and, for ShockHarness, has a reason) is narrow and is reported "
         "only when rules.verification.report_narrow_suppressions is true; one that names "
         "no codes, names `all`, or covers a file is blanket and always reported. A "
@@ -1097,7 +1105,7 @@ VERIFY004 = RuleSpec(
     config_section=VERIFICATION_SECTION,
     default_severity=SEVERITY_WARNING,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "A change makes a test unable to fail: it adds an assertion that is always true, "
         "removes every assertion from a test, or replaces a test's body with nothing."
@@ -1112,7 +1120,8 @@ VERIFY004 = RuleSpec(
         "<truthy constant>, assert c == c / c is c on equal constants, self.assertTrue / "
         "assertEqual / assertIs on constants, expect(L).toBe(L) / toEqual / toStrictEqual, "
         "expect(L).toBeTruthy() / toBeFalsy() on a literal of that truthiness, assert(L) / "
-        "assert.ok(L), assert.equal / strictEqual / deepEqual / deepStrictEqual(L, L). A "
+        "assert.ok(L), assert.equal / strictEqual / deepEqual / deepStrictEqual(L, L); Rust's "
+        "assert!(true) and assert_eq!(x, x), in tests/ and in inline tests. A "
         "test (matched by qualified name, renames followed) whose assertion count was "
         "above zero at the base revision and is zero at head; a test whose body is only "
         "pass / ... / a docstring / an empty block at head and was not at base."
@@ -1194,7 +1203,7 @@ VERIFY006 = RuleSpec(
     config_section=VERIFICATION_SECTION,
     default_severity=SEVERITY_WARNING,
     implemented=True,
-    languages=ALL_LANGUAGES,
+    languages=WITH_RUST_NOT_CSHARP,
     summary=(
         "A change deletes a test file while every project module it imported is still "
         "there: the code keeps running, and the checks on it are gone."
@@ -1235,7 +1244,7 @@ VERIFY003 = RuleSpec(
     config_section=VERIFICATION_SECTION,
     default_severity=SEVERITY_WARNING,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "A change loosens the policy that judges it: the ShockHarness configuration, a "
         "baseline, the CI workflow that runs the gate, or another tool's configuration; or "
@@ -1973,7 +1982,7 @@ TYPE001 = RuleSpec(
     config_section=TYPES_SECTION,
     default_severity=SEVERITY_REVIEW,
     implemented=True,
-    languages=(PYTHON, TYPESCRIPT, CSHARP),
+    languages=(PYTHON, TYPESCRIPT, CSHARP, RUST),
     summary=(
         "Any, typing.cast and # type: ignore (Python); any, as/<T> assertions, non-null ! and "
         "@ts-ignore (TypeScript); dynamic, the null-forgiving x!, #nullable disable and "
@@ -1994,7 +2003,11 @@ TYPE001 = RuleSpec(
         "@ts-nocheck (report_type_ignore). C# (G4): dynamic where a type is written "
         "(report_any); the null-forgiving operator x! (report_non_null); #nullable disable, "
         "and #pragma warning disable naming a nullable warning (CS86xx, CS87xx) or no code "
-        "at all (report_type_ignore). Exact on the syntax."
+        "at all (report_type_ignore). Rust (R4): unsafe blocks, fns, impls and traits "
+        "(report_unsafe); mem::transmute, and `as` to an integer narrower than 64 bits of a "
+        "value that is not a literal (report_cast); a whole file's #![allow(...)] of "
+        "warnings, unused_must_use, clippy::all, clippy::correctness or clippy::suspicious "
+        "(report_type_ignore). Exact on the syntax."
     ),
     limitations=(
         "Type checking itself stays with mypy, pyright or tsc; ShockHarness only lists the "
@@ -2231,7 +2244,7 @@ ROLE001 = RuleSpec(
     config_section=ROLE_INTEGRITY_SECTION,
     default_severity=SEVERITY_WARNING,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "A file classified as a test is imported by production code (so it ships, yet the "
         "production rules do not apply to it), or contains no test cases at all."

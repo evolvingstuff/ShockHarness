@@ -636,7 +636,13 @@ GUARDRAIL_CATALOGS = (
     ("magic_strings", "roles"),
     ("magic_strings", "kinds"),
 )
-TYPE_SWITCHES = ("report_any", "report_cast", "report_non_null", "report_type_ignore")
+TYPE_SWITCHES = (
+    "report_any",
+    "report_cast",
+    "report_non_null",
+    "report_unsafe",
+    "report_type_ignore",
+)
 GUARDRAIL_PERMISSIONS = (
     ("boolean_arguments", "allowed_callees"),
     ("async_lifecycle", "supervisors"),
