@@ -371,6 +371,7 @@ def test_the_rules_that_run_on_rust() -> None:
         "CPLX002",
         "CPLX003",
         "CPLX004",
+        "CPLX005",
         "CPLX006",
         "SUPP001",
         "SUPP002",
@@ -385,6 +386,12 @@ def test_the_rules_that_run_on_rust() -> None:
         "BOOL001",
         "PROCESS001",
         "SLEEP001",
+        "STUB002",
+        "STATE001",
+        "ASYNC001",
+        "ASYNC002",
+        "DUP001",
+        "DUP002",
     }
     assert "TYPE001" in registry.not_applicable_ids(registry.RUST)
     assert registry.RUST in registry.PARTIAL_LANGUAGES

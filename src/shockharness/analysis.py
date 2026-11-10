@@ -85,6 +85,7 @@ from shockharness.rules.api_catalog import (
     run_stub003,
 )
 from shockharness.rules.async_lifecycle import ASYNC_RULES, run_async_rules
+from shockharness.rules.cargo_crates import rust_libraries
 from shockharness.rules.complexity import run_unit_rules
 from shockharness.rules.consistency import run_guard001, run_prov001
 from shockharness.rules.dataflow import (
@@ -249,6 +250,7 @@ class PendingFile:
     units: tuple[UnitMetrics, ...]
     findings: tuple[Finding, ...]
     test_exempt: tuple[str, ...]  # rules that do not apply inside the file's test regions
+    rust_library: str  # the crate this file is the library root of (Cargo.toml); "" otherwise
 
     @property
     def failed(self) -> bool:
@@ -573,6 +575,7 @@ def _failed(
         units=(),
         findings=(),
         test_exempt=(),
+        rust_library="",
     )
 
 
@@ -639,6 +642,11 @@ def _unit_rules(
     if registry.CPLX005.rule_id not in disabled_ids:
         applied.append(registry.CPLX005.rule_id)
     return applied, findings
+
+
+def _gather(into: tuple[list[str], list[Finding]], more: tuple[list[str], list[Finding]]) -> None:
+    into[0].extend(more[0])
+    into[1].extend(more[1])
 
 
 def _test_exempt(
@@ -726,16 +734,13 @@ def prepare_text(
             _default_rules(facts, source, config, relative_path, language, active_default_rules)
         )
 
-    policy_applied, policy_findings = _policy_rules(
-        facts, source, config, relative_path, language, role, disabled_ids
+    _gather(
+        (applied, findings),
+        _policy_rules(facts, source, config, relative_path, language, role, disabled_ids),
     )
-    applied.extend(policy_applied)
-    findings.extend(policy_findings)
 
     units = _units(relative_path, facts, config, applied)
-    unit_applied, unit_findings = _unit_rules(units, source, config, relative_path, disabled_ids)
-    applied.extend(unit_applied)
-    findings.extend(unit_findings)
+    _gather((applied, findings), _unit_rules(units, source, config, relative_path, disabled_ids))
 
     return PendingFile(
         path=relative_path,
@@ -754,6 +759,7 @@ def prepare_text(
         units=units,
         findings=tuple(findings),
         test_exempt=_test_exempt(facts, relative_path, role, config),
+        rust_library="",
     )
 
 
@@ -938,12 +944,21 @@ def _module_inputs(pendings: Sequence[PendingFile]) -> list[ModuleInput]:
             imports=pending.facts.imports,
             bindings=pending.facts.bindings,
             receivers=pending.facts.receivers,
+            rust=pending.facts.rust_structure,
+            rust_library=pending.rust_library,
         )
         for pending in pendings
-        if not pending.failed
-        and pending.facts is not None
-        and pending.source is not None
-        and pending.language != registry.RUST  # no module graph for Rust until R3
+        if not pending.failed and pending.facts is not None and pending.source is not None
+    ]
+
+
+def _with_rust_libraries(pendings: Sequence[PendingFile], tree: Path) -> Sequence[PendingFile]:
+    """Each Rust library root marked with its crate's name, from the tree's manifests."""
+    if not any(p.language == registry.RUST for p in pendings):
+        return pendings
+    libraries = rust_libraries(tree)
+    return [
+        replace(p, rust_library=libraries[p.path]) if p.path in libraries else p for p in pendings
     ]
 
 
@@ -1540,6 +1555,7 @@ def complete(
 ) -> AnalysisOutcome:
     """``tree``: the root of the analyzed files, for the rules judged on whole-project
     runs."""
+    pendings = _with_rust_libraries(pendings, tree)
     outcome = cross_file(pendings, config)
     graph = outcome.call_graph
     if graph is None and any(

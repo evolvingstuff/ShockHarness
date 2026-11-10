@@ -441,6 +441,7 @@ CONFIG_SCHEMA = TableField(
                         "python_coroutine_apis": ListField(StrField(allow_empty=False)),
                         "javascript_promise_apis": ListField(StrField(allow_empty=False)),
                         "csharp_task_apis": ListField(StrField(allow_empty=False)),
+                        "rust_future_apis": ListField(StrField(allow_empty=False)),
                         "supervisors": ListField(StrField(allow_empty=False)),
                         "gates": ListField(StrField(allow_empty=False)),
                     },

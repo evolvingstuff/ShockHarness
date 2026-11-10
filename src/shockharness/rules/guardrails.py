@@ -40,6 +40,7 @@ from shockharness.rules.registry import (
     JAVASCRIPT,
     JAVASCRIPT_FAMILY,
     PYTHON,
+    RUST,
     STATE001,
     STATE002,
     STATE003,
@@ -202,8 +203,8 @@ def _within(module: str, prefix: str, separator: str) -> bool:
 
 
 def _module_segments(fact: ImportFact, language: str) -> list[str]:
-    if language == CSHARP:
-        # A namespace (``MyGame.Tests``): its segments, compared like the listed ones.
+    if language in (CSHARP, RUST):
+        # A namespace or path (``MyGame.Tests``): its segments, compared like the listed ones.
         return [s.lower() for s in fact.module.split(".") if s != ""]
     if language == PYTHON:
         segments = [s for s in fact.module.split(".") if s != ""]
@@ -217,7 +218,7 @@ def _module_segments(fact: ImportFact, language: str) -> list[str]:
 
 def _mock_module(fact: ImportFact, language: str, mocks: Sequence[str]) -> tuple[str, str] | None:
     """(the imported module as matched, the listed mock module), if one matches."""
-    separator = "." if language in (PYTHON, CSHARP) else "/"
+    separator = "." if language in (PYTHON, CSHARP, RUST) else "/"
     candidates = [fact.module]
     if language == PYTHON and fact.kind == IMPORT_NAMES and fact.module != "":
         candidates.extend(f"{fact.module}.{name}" for name, _local in fact.names)
@@ -460,6 +461,7 @@ STATE_NOUNS = {
     JAVASCRIPT: "module-level",
     TYPESCRIPT: "module-level",
     CSHARP: "static field",
+    RUST: "static",
 }
 IMPORT_TIMES = {
     PYTHON: "when the module is imported",

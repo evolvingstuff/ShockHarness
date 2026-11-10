@@ -22,7 +22,7 @@ from typing import Any
 
 from shockharness.findings import CONFIDENCE_EXACT, STATUS_VIOLATION, Finding
 from shockharness.ir.model import FunctionShape, ReceiverClass, Span
-from shockharness.rules.registry import DUP001, DUP002, PYTHON, RuleSpec
+from shockharness.rules.registry import DUP001, DUP002, PYTHON, RUST, RuleSpec
 from shockharness.source import SourceText
 
 SETTING_MIN_STATEMENTS = "min_statements"
@@ -70,7 +70,9 @@ class Copy:
 
 
 def _family(language: str) -> str:
-    return PYTHON if language == PYTHON else JAVASCRIPT_FAMILY
+    if language in (PYTHON, RUST):
+        return language
+    return JAVASCRIPT_FAMILY
 
 
 def _copies(files: Sequence[ShapeFile], settings: Mapping[str, Any]) -> list[Copy]:

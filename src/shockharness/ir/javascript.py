@@ -41,6 +41,7 @@ from shockharness.ir.javascript_verification import collect_javascript_verificat
 from shockharness.ir.model import (
     MODULE_SCOPE,
     NO_ANNOTATIONS,
+    NO_RUST_STRUCTURE,
     NO_STUBS,
     AsyncFacts,
     CatalogFacts,
@@ -51,6 +52,7 @@ from shockharness.ir.model import (
     ImportFact,
     ModuleFacts,
     NumericLiteral,
+    ReceiverFacts,
     StubFacts,
     UsageFacts,
     failed_facts,
@@ -279,7 +281,7 @@ def _extract_facts(
         return failed_facts(language, parser_name, parse_failure(source, filename, error))
     literals, comments = _literals_and_comments(source, root)
     guardrails, asynchrony, catalog = _policy_facts(source, root)
-    imports, usage, shapes, stubs = _module_uses(source, root, filename)
+    imports, usage, shapes, stubs, receivers = _module_uses(source, root, filename)
     return ModuleFacts(
         language=language,
         parser=parser_name,
@@ -300,7 +302,7 @@ def _extract_facts(
         sentinels=collect_javascript_sentinels(source, root),
         strings=collect_javascript_strings(source, root),
         dom=collect_javascript_floating(source, root),
-        receivers=collect_javascript_receivers(source, root),
+        receivers=receivers,
         disguises=collect_javascript_disguises(source, root),
         annotations=NO_ANNOTATIONS,  # TypeScript is checked by tsc where a tsconfig exists
         usage=usage,
@@ -308,18 +310,20 @@ def _extract_facts(
         stubs=stubs,
         godot=(),  # Godot names are C#'s (G4)
         test_regions=(),
+        rust_structure=NO_RUST_STRUCTURE,
         parse_failure=None,
     )
 
 
 def _module_uses(
     source: SourceText, root: Node, filename: str
-) -> tuple[tuple[ImportFact, ...], UsageFacts, tuple[FunctionShape, ...], StubFacts]:
+) -> tuple[tuple[ImportFact, ...], UsageFacts, tuple[FunctionShape, ...], StubFacts, ReceiverFacts]:
     """The imports, the uses of functions that read them (DEAD001, DEAD002), the
-    functions' shapes (DUP001, DUP002), and test stubs (VERIFY005, Python only)."""
+    functions' shapes (DUP001, DUP002), test stubs (VERIFY005, Python only) and receivers."""
     imports = collect_javascript_imports(source, root)
     usage = collect_javascript_usage(source, root, imports)
-    return imports, usage, collect_javascript_shapes(source, root, filename), NO_STUBS
+    shapes = collect_javascript_shapes(source, root, filename)
+    return imports, usage, shapes, NO_STUBS, collect_javascript_receivers(source, root)
 
 
 def _literals_and_comments(

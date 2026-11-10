@@ -31,6 +31,7 @@ from shockharness.rules.registry import (
     CSHARP,
     JAVASCRIPT,
     PYTHON,
+    RUST,
     TYPESCRIPT,
     RuleSpec,
 )
@@ -235,12 +236,17 @@ CYCLE_NOTES: Mapping[str, str] = {
         "C# files that call into each other's classes (a class's partial files are one); "
         "nothing fails at load time, so it ranks after Python cycles"
     ),
+    RUST: (
+        "Rust files whose use declarations or path calls reach each other; the compiler "
+        "accepts it, so it ranks after Python cycles"
+    ),
 }
 LANGUAGE_LABELS: Mapping[str, str] = {
     PYTHON: "Python",
     JAVASCRIPT: "JavaScript",
     TYPESCRIPT: "TypeScript",
     CSHARP: "C#",
+    RUST: "Rust",
 }
 # How an edge of each language enters a cycle: an import, or (C#) a call into a class.
 CYCLE_EDGES: Mapping[str, str] = {
@@ -248,6 +254,7 @@ CYCLE_EDGES: Mapping[str, str] = {
     JAVASCRIPT: "import of",
     TYPESCRIPT: "import of",
     CSHARP: "call into",
+    RUST: "use of",
 }
 
 

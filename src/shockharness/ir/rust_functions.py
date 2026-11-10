@@ -95,6 +95,9 @@ PATH_SEPARATOR = "::"
 DOT = "."
 WILDCARD = "_"
 AND = "&&"
+STATIC_WRITES = frozenset(
+    {"lock", "write", "store", "swap", "fetch_add", "fetch_sub", "fetch_or", "fetch_and"}
+)
 CLOSURE_PUNCTUATION = frozenset({"|", ",", *COMMENTS})
 BOOLEAN_OPERATORS = frozenset({AND, "||"})
 SKIPPED = frozenset(
@@ -174,6 +177,11 @@ def _impl_name(node: Node) -> str:
     if trait is None:
         return name
     return f"{name}{DOT}{_trait_name(trait)}"
+
+
+def type_name(node: Node) -> str:
+    """A type's own name, without references, arguments or its path."""
+    return _last_segment(_base_type(node))
 
 
 def impl_owner(node: Node) -> tuple[str, tuple[str, ...]]:
@@ -321,7 +329,7 @@ def _item_members(container: Node, body: Node) -> list[Node]:
     return [m for m in members if m.type == Kind.CONST_ITEM]
 
 
-def _pattern_names(pattern: Node) -> set[str]:
+def pattern_names(pattern: Node) -> set[str]:
     """The variables a pattern binds. A name starting in upper case is a constant or an
     enum variant (``None``), and a path or a struct's own name binds nothing."""
     names: set[str] = set()
@@ -424,7 +432,7 @@ class _UnitCollector:
     def _let(self, stack: _Stack, node: Node, parent: Builder) -> None:
         pattern = node.child_by_field_name(Field.PATTERN)
         if pattern is not None:
-            self.locals.update(_pattern_names(pattern))
+            self.locals.update(pattern_names(pattern))
         value = node.child_by_field_name(Field.VALUE)
         otherwise = node.child_by_field_name(Field.ALTERNATIVE)
         if otherwise is None:
@@ -479,7 +487,7 @@ class _UnitCollector:
         if pattern is not None:
             for part in pattern.named_children:
                 if guard_node is None or part.id != guard_node.id:
-                    self.locals.update(_pattern_names(part))
+                    self.locals.update(pattern_names(part))
 
     def _for(self, stack: _Stack, node: Node, parent: Builder) -> None:
         loop = self._new(CK_LOOP, LOOP_FOR, parent)
@@ -487,7 +495,7 @@ class _UnitCollector:
         self._push_body(stack, node.child_by_field_name(Field.BODY), self._new(CK_BLOCK, "", loop))
         pattern = node.child_by_field_name(Field.PATTERN)
         if pattern is not None:
-            self.locals.update(_pattern_names(pattern))
+            self.locals.update(pattern_names(pattern))
         self._expr(stack, node.child_by_field_name(Field.VALUE), condition)
 
     def _while(self, stack: _Stack, node: Node, parent: Builder) -> None:
@@ -547,7 +555,7 @@ class _UnitCollector:
         elif kind == LET_CONDITION:
             pattern = node.child_by_field_name(Field.PATTERN)
             if pattern is not None:
-                self.locals.update(_pattern_names(pattern))
+                self.locals.update(pattern_names(pattern))
 
     def _is_macro_argument(self, node: Node) -> bool:
         """``format!("{a}", a = 1)``: a named argument, not an assignment."""
@@ -599,6 +607,8 @@ class _UnitCollector:
             self.calls.append(CallSite(span, first_line(callee), CALL_DYNAMIC, receiver_self=False))
             return
         head, _dot, last = dotted.partition(DOT)
+        if last in STATIC_WRITES and head.isupper():
+            self.mutated.append(head)  # COUNTER.fetch_add(1, ..), STATE.lock(): a static written
         receiver = head in (SELF, SELF_TYPE)
         shape = CALL_NAME if last == "" else CALL_ATTRIBUTE
         self.calls.append(CallSite(span, dotted, shape, receiver))
@@ -641,7 +651,7 @@ def _pattern_names_of_parameters(parameters: Node) -> set[str]:
     for parameter in parameters.named_children:
         pattern = parameter.child_by_field_name(Field.PATTERN)
         if pattern is not None:
-            names.update(_pattern_names(pattern))
+            names.update(pattern_names(pattern))
         elif parameter.type == Kind.IDENTIFIER:  # a closure's untyped parameter
             names.add(node_text(parameter))
     return names

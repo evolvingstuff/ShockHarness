@@ -25,6 +25,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from shockharness.godot_project import PATH_KEY
 from shockharness.rules import dotnet_settings
 
 TOOL_CONFIG_FILES = (
@@ -487,3 +488,27 @@ def python_checkers_in(name: str, text: str) -> tuple[frozenset[str], str | None
     if parser.has_section(MYPY_SECTION):
         return frozenset({MYPY_SECTION}), None
     return frozenset(), None
+
+
+# -- Cargo manifests (R3) --------------------------------------------------------------------
+
+CARGO_DEFAULT_LIBRARY = "src/lib.rs"
+CARGO_PATH_KEY = PATH_KEY
+
+
+def cargo_library_in(text: str) -> tuple[tuple[str, str] | None, str | None]:
+    """((the crate's name as code writes it, its library root relative to the manifest),
+    the error): a manifest with no package names no crate, and invalid TOML says why."""
+    # Boundary (declared in .shockharness.toml): a tool's configuration file is external input.
+    try:
+        document = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        return None, f"Cargo.toml is not valid TOML: {exc}"
+    package = _table(document, "package")
+    if package is None or "name" not in package:
+        return None, None
+    library = _table(document, "lib")
+    relative = CARGO_DEFAULT_LIBRARY
+    if library is not None and CARGO_PATH_KEY in library:
+        relative = str(library[CARGO_PATH_KEY])
+    return (str(package["name"]).replace("-", "_"), relative), None

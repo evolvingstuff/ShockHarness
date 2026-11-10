@@ -18,7 +18,7 @@ generic parameter, an extension method) stays unresolved, and the dead-code rule
 it by name.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from shockharness.complexity.metrics import UnitMetrics
@@ -133,7 +133,7 @@ class CSharpIndex:
         return None
 
 
-def _found(units: list[str], owner: str | None, reason: str, exact: bool) -> CSharpResolution:
+def found_units(units: list[str], owner: str | None, reason: str, exact: bool) -> CSharpResolution:
     if len(units) == 0:
         return CSharpResolution(None, None, UNRESOLVED, reason)
     confidence = RESOLVED if exact and len(units) == 1 else PROBABLE
@@ -143,6 +143,19 @@ def _found(units: list[str], owner: str | None, reason: str, exact: bool) -> CSh
 NOT_FOUND = CSharpResolution(None, None, UNRESOLVED, "not a method of a project class")
 
 
+def enclosing_named(unit: UnitMetrics, known: Collection[str]) -> str | None:
+    """The class a unit is in: its own for a method, else the nearest enclosing name that is
+    in ``known`` (a closure or local function of a method)."""
+    if unit.fact.class_name is not None:
+        return unit.fact.class_name
+    name = unit.name
+    while name not in (MODULE_SCOPE, ""):
+        if name in known:
+            return name
+        name, _dot, _last = name.rpartition(".")
+    return None
+
+
 class CSharpResolver:
     def __init__(self, index: CSharpIndex) -> None:
         self.index = index
@@ -150,14 +163,7 @@ class CSharpResolver:
     def enclosing_class(self, unit: UnitMetrics) -> str | None:
         """The class a unit is in: its own class for a method, the nearest enclosing
         class for a local function or lambda (``Player._Ready.twice`` is in ``Player``)."""
-        if unit.fact.class_name is not None:
-            return unit.fact.class_name
-        name = unit.name
-        while name not in (MODULE_SCOPE, ""):
-            if name in self.index.class_paths:
-                return name
-            name, _dot, _last = name.rpartition(".")
-        return None
+        return enclosing_named(unit, self.index.class_paths)
 
     def name_type(self, unit: UnitMetrics, name: str) -> str | None:
         """The stated type of a name visible in ``unit``: its own or an enclosing
@@ -184,26 +190,28 @@ class CSharpResolver:
     def _name(self, unit: UnitMetrics, name: str) -> CSharpResolution:
         nested = f"{unit.name}.{name}"
         if nested in self.index.units:
-            return _found(
+            return found_units(
                 self.index.units[nested], None, "local function of the calling unit", exact=True
             )
         cls = self.enclosing_class(unit)
         if cls is None:
             return NOT_FOUND
         units, owner = self.index.method(cls, name)
-        return _found(units, owner, "method of the enclosing class or a project base", exact=True)
+        return found_units(
+            units, owner, "method of the enclosing class or a project base", exact=True
+        )
 
     def _new(self, written: str) -> CSharpResolution:
         candidates = self.index.class_named(written)
         for cls in candidates:
             constructor = f"{cls}.{_final(cls)}"
             if constructor in self.index.units:
-                return _found(
+                return found_units(
                     self.index.units[constructor], cls, "constructor", exact=len(candidates) == 1
                 )
         for cls in candidates:
             if cls in self.index.units:
-                return _found(
+                return found_units(
                     self.index.units[cls], cls, "class without a declared constructor", exact=False
                 )
         return CSharpResolution(None, None, UNRESOLVED, "not a project class")
@@ -222,7 +230,7 @@ class CSharpResolver:
                 return NOT_FOUND
             cls = member_class
         units, owner = self.index.method(cls, method)
-        return _found(
+        return found_units(
             units, owner, f"method of {cls}, the receiver's stated type", exact=root != BASE
         )
 

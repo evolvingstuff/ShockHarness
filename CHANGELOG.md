@@ -18,6 +18,10 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
   STUB001, STUB003, BOOL001, PROCESS001, SLEEP001 and MAGIC002-MAGIC005. New keys
   `rules.processes.rust_process_apis`, `rules.sleep.rust_sleep_apis`,
   `rules.sentinels.rust_index_callees`; `language = "rust"` in a boundary. Cache schema "40".
+- **The Rust module graph (milestone R3, decision 59).** Modules from `mod` declarations,
+  `#[path]` and every `Cargo.toml`; calls through paths, `self`, `Self`, `Type::f` and stated
+  types. CPLX005, STUB002, STATE001, ASYNC001, ASYNC002, DUP001 and DUP002 run on Rust. New key
+  `rules.async_lifecycle.rust_future_apis`. Cache schema "41".
 
 ## [0.32.0] - 2026-10-27
 

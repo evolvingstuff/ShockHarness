@@ -1463,6 +1463,45 @@ class FunctionShape:
     signature: tuple[str, ...]
 
 
+# --- Rust modules (milestone R3) ------------------------------------------------------------
+# What the Rust module graph needs from one file (complexity/rust_calls.py). ``module`` and
+# ``parent`` are the dotted inline modules around a declaration ("" at the top of the file).
+
+
+@dataclass(frozen=True)
+class RustModule:
+    """``mod name;`` (``inline`` false: another file) or ``mod name { ... }``; ``path`` is
+    its ``#[path = "..."]`` when it has one."""
+
+    parent: str
+    name: str
+    inline: bool
+    path: str | None
+
+
+@dataclass(frozen=True)
+class RustUse:
+    """One name a ``use`` declaration binds; ``local`` is ``*`` for a glob."""
+
+    module: str
+    local: str
+    path: tuple[str, ...]
+    in_test: bool
+    span: Span
+
+
+@dataclass(frozen=True)
+class RustStructure:
+    modules: tuple[RustModule, ...]
+    uses: tuple[RustUse, ...]
+    items: tuple[tuple[str, str], ...]  # (inline module, item name)
+    implements: tuple[tuple[str, str], ...]  # (type, trait) of each ``impl Trait for Type``
+    test_regions: tuple[Span, ...]
+
+
+NO_RUST_STRUCTURE = RustStructure(modules=(), uses=(), items=(), implements=(), test_regions=())
+
+
 # --- Godot names (GODOT001-GODOT005, milestone G4) -----------------------------------------
 # The names a C# script uses that Godot defines elsewhere: in project.godot, a scene, or a
 # [Signal] declaration. The rules (rules/godot_names.py) read them against the project files.
@@ -1518,6 +1557,7 @@ class ModuleFacts:
     stubs: StubFacts
     godot: tuple["GodotNameUse", ...]
     test_regions: tuple[Span, ...]  # Rust: test code inside the file (R1)
+    rust_structure: "RustStructure"  # Rust: modules and use declarations (R3)
     parse_failure: ParseFailure | None
 
 
@@ -1551,5 +1591,6 @@ def failed_facts(language: str, parser: str, failure: ParseFailure) -> ModuleFac
         stubs=NO_STUBS,
         godot=(),
         test_regions=(),
+        rust_structure=NO_RUST_STRUCTURE,
         parse_failure=failure,
     )

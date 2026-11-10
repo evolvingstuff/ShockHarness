@@ -18,10 +18,8 @@ from tree_sitter import Language, Node, Parser
 from shockharness.ir.model import (
     MODULE_SCOPE,
     NO_ANNOTATIONS,
-    NO_ASYNC,
     NO_DATAFLOW,
     NO_DOM,
-    NO_RECEIVER_FACTS,
     NO_STUBS,
     NO_USAGE,
     NO_VERIFICATION,
@@ -40,7 +38,9 @@ from shockharness.ir.rust_numbers import parse_rust_number
 from shockharness.ir.rust_paths import RustFile, use_names
 from shockharness.ir.rust_policy import collect_rust_policy
 from shockharness.ir.rust_regions import collect_test_regions
+from shockharness.ir.rust_shapes import collect_rust_shapes
 from shockharness.ir.rust_strings import collect_rust_strings
+from shockharness.ir.rust_structure import collect_rust_declarations
 from shockharness.ir.tree_sitter_common import (
     every_operand_accepted,
     first_error,
@@ -81,12 +81,14 @@ def extract_rust_facts(source: SourceText, filename: str) -> ModuleFacts:
     if error is not None:
         return failed_facts(RUST_LANGUAGE, PARSER_NAME, parse_failure(source, filename, error))
     file = RustFile(source, source.text.encode("utf-8"), expanded, use_names(root))
-    return _module_facts(file, root)
+    return _module_facts(file, root, filename)
 
 
-def _module_facts(file: RustFile, root: Node) -> ModuleFacts:
+def _module_facts(file: RustFile, root: Node, filename: str) -> ModuleFacts:
     source = file.source
     held = _definition_literals(root)
+    regions = collect_test_regions(source, root)
+    declared = collect_rust_declarations(file, root, regions)
     guardrails, catalog = collect_rust_policy(file, root)
     strings, sentinels, disguises = collect_rust_strings(file, root)
     literals, comments = _literals_and_comments(source, root, held)
@@ -100,24 +102,25 @@ def _module_facts(file: RustFile, root: Node) -> ModuleFacts:
         managers=(),
         defaults=collect_rust_defaults(file, root),
         functions=collect_rust_functions(source, root, comments, file.expanded),
-        imports=(),
-        bindings=(),
+        imports=declared.imports,
+        bindings=declared.bindings,
         verification=NO_VERIFICATION,
         guardrails=guardrails,
-        asynchrony=NO_ASYNC,
+        asynchrony=declared.asynchrony,
         catalog=catalog,
         dataflow=NO_DATAFLOW,
         sentinels=sentinels,
         strings=strings,
         dom=NO_DOM,
-        receivers=NO_RECEIVER_FACTS,
+        receivers=declared.receivers,
         disguises=disguises,
         annotations=NO_ANNOTATIONS,
         usage=NO_USAGE,
-        shapes=(),
+        shapes=collect_rust_shapes(source, root, filename),
         stubs=NO_STUBS,
         godot=(),
-        test_regions=collect_test_regions(source, root),
+        test_regions=regions,
+        rust_structure=declared.structure,
         parse_failure=None,
     )
 

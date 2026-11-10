@@ -13,6 +13,7 @@ from shockharness.ir.javascript_catches import FIELD_NAME_FIELDS, node_span, nod
 from shockharness.ir.javascript_functions import CLASS_TYPES
 from shockharness.ir.javascript_nodes import Field, Kind
 from shockharness.ir.model import SHAPE_FILE, SHAPE_MIN_STATEMENTS, SHAPE_NAME, FunctionShape
+from shockharness.ir.tree_sitter_common import walk_nodes
 from shockharness.source import SourceText
 
 NAMED = frozenset(
@@ -25,16 +26,6 @@ LOCAL_NAMES = frozenset({Kind.IDENTIFIER, Kind.SHORTHAND_PROPERTY_IDENTIFIER_PAT
 STATEMENT_SUFFIX = "statement"
 DECLARATIONS = frozenset({Kind.LEXICAL_DECLARATION, Kind.VARIABLE_DECLARATION})
 UNDERSCORE = "_"
-
-
-def _walk(node: Node) -> list[Node]:
-    found: list[Node] = []
-    stack = [node]
-    while len(stack) > 0:
-        current = stack.pop()
-        found.append(current)
-        stack.extend(reversed(current.children))
-    return found
 
 
 def _name(node: Node) -> str | None:
@@ -73,7 +64,7 @@ def _parameters(node: Node) -> set[str]:
     names: set[str] = set()
     parameters = node.child_by_field_name(Field.PARAMETERS)
     if parameters is not None:
-        names.update(node_text(n) for n in _walk(parameters) if n.type in LOCAL_NAMES)
+        names.update(node_text(n) for n in walk_nodes(parameters) if n.type in LOCAL_NAMES)
     single = node.child_by_field_name(Field.PARAMETER)
     if single is not None:
         names.add(node_text(single))
@@ -84,7 +75,7 @@ def _declared_names(declarator: Node) -> list[str]:
     bound = declarator.child_by_field_name(Field.NAME)
     if bound is None:
         return []
-    return [node_text(x) for x in _walk(bound) if x.type in LOCAL_NAMES]
+    return [node_text(x) for x in walk_nodes(bound) if x.type in LOCAL_NAMES]
 
 
 TYPE_FIELD = "type"  # TypeScript: a parameter's type annotation
@@ -155,12 +146,12 @@ def collect_javascript_shapes(
     source: SourceText, root: Node, path: str
 ) -> tuple[FunctionShape, ...]:
     shapes: list[FunctionShape] = []
-    for node in _walk(root):
+    for node in walk_nodes(root):
         name = _name(node)
         body = node.child_by_field_name(Field.BODY)
         if name is None or body is None or body.type != Kind.STATEMENT_BLOCK:
             continue
-        nodes = _walk(body)
+        nodes = walk_nodes(body)
         local, statements = _locals_and_statements(node, nodes)
         if statements < SHAPE_MIN_STATEMENTS:
             continue

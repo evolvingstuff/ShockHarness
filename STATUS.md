@@ -7276,3 +7276,34 @@ $ shockharness check .
 shockharness 0.32.0: 282 file(s), 282 analyzed, 0 failed; 195 finding(s), 8 suppressed
 gate: PASS (exit 0)
 ```
+
+## Milestone R3: the Rust module graph — DONE (2026-11-10)
+
+Tom's go-ahead ("Start R3"), spec 21.1 decision 59. `ir/rust_structure.py`,
+`ir/rust_shapes.py`, `complexity/rust_calls.py`, `rules/cargo_crates.py`;
+`ModuleFacts.rust_structure` (cache schema "41"). CPLX005, STUB002, STATE001, ASYNC001, ASYNC002,
+DUP001 and DUP002 list Rust.
+
+The module tree comes from `mod` declarations, not the layout, because ripgrep's binary is at
+`crates/core/main.rs` by a `[[bin]] path` and a layout rule would have got it wrong. Measured:
+360 module edges and 0 unresolved on the three corpus projects. Of 19,950 call sites, 6,092
+resolve or are probable; a method on a value of unknown type stays unresolved. Found on the
+way: a method matched by name across the project first made a dependency between files, and
+put ripgrep's `examples/walk.rs` in a cycle by a type-name collision. Such a call is now
+counted but never joins files.
+
+Findings on the corpus: CPLX005 8 cycles (2 to 12 files; Rust modules may be mutually
+dependent, so it is a warning about coupling), STATE001 3, ASYNC002 7, DUP002 4, STUB002 0,
+ASYNC001 0. New tests: `tests/unit/test_rust_graph.py` (11).
+
+```text
+$ mypy
+Success: no issues found in 182 source files
+$ pytest -q -n auto
+1633 passed in 85.32s
+$ shockharness check .
+shockharness 0.32.0: 287 file(s), 287 analyzed, 0 failed; 195 finding(s), 8 suppressed
+gate: PASS (exit 0)
+$ shockharness diff --base 97c4c40 --head HEAD
+0 new, 0 fixed, 195 unchanged finding(s); complexity regressions against base: 0
+```

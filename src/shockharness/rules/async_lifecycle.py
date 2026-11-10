@@ -44,6 +44,7 @@ from shockharness.rules.registry import (
     CSHARP,
     JAVASCRIPT,
     PYTHON,
+    RUST,
     TYPESCRIPT,
     RuleSpec,
 )
@@ -56,9 +57,26 @@ ASYNC_API_KEYS = {
     JAVASCRIPT: "javascript_promise_apis",
     TYPESCRIPT: "javascript_promise_apis",
     CSHARP: "csharp_task_apis",
+    RUST: "rust_future_apis",
 }
-ASYNC_KINDS = {PYTHON: "coroutine", JAVASCRIPT: "Promise", TYPESCRIPT: "Promise", CSHARP: "Task"}
+ASYNC_KINDS = {
+    PYTHON: "coroutine",
+    JAVASCRIPT: "Promise",
+    TYPESCRIPT: "Promise",
+    CSHARP: "Task",
+    RUST: "future",
+}
 SPAWNERS = frozenset({"create_task", "ensure_future"})
+RUST_SPAWNERS = frozenset(
+    {
+        "tokio.spawn",
+        "tokio.task.spawn",
+        "tokio.task.spawn_blocking",
+        "tokio.task.spawn_local",
+        "async_std.task.spawn",
+        "smol.spawn",
+    }
+)
 
 
 def _finding(
@@ -172,6 +190,25 @@ def _is_supervisor(bound_by: str | None, supervisors: frozenset[str]) -> bool:
     return bound_by in supervisors or last in supervisors
 
 
+def _rust_async002(
+    facts: ModuleFacts, source: SourceText, path: str, settings: Mapping[str, Any]
+) -> list[Finding]:
+    severity = str(settings["severity"])
+    return [
+        _violation(
+            ASYNC002,
+            severity,
+            path,
+            call.span,
+            f"{call.callee}(...) starts a task and drops its handle: nothing awaits it or "
+            f"retrieves its panic: {call.text}",
+            source,
+        )
+        for call in facts.asynchrony.discarded_calls
+        if call.callee in RUST_SPAWNERS
+    ]
+
+
 def _async002(
     facts: ModuleFacts, source: SourceText, path: str, settings: Mapping[str, Any]
 ) -> list[Finding]:
@@ -260,8 +297,9 @@ def run_async_rules(
                 facts, source, path, language, settings, sites, async_units, rejections_reported
             )
         )
-    if ASYNC002.rule_id in active and language == PYTHON:
-        found.extend(_async002(facts, source, path, settings))
+    if ASYNC002.rule_id in active and language in (PYTHON, RUST):
+        spawned = _rust_async002 if language == RUST else _async002
+        found.extend(spawned(facts, source, path, settings))
     if ASYNC003.rule_id in active:
         found.extend(_async003(facts, source, path, settings))
     return found

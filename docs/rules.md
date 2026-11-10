@@ -1186,12 +1186,12 @@ cached per file, and a checker configured elsewhere is not part of that file's k
 **Measured:** MetaList configures `[tool.mypy]` (since the backlog's measurement) and gets
 no finding. ShockHarness itself gets one: 2,226 of 2,226 functions annotated, no checker.
 
-### Rust (R1, R2)
+### Rust (R1 to R3)
 
-Spec 21.1 decisions 57 and 58, milestones R1 and R2 of [proposal-rust.md](proposal-rust.md).
-Opt-in (`**/*.rs`). MAGIC001-MAGIC005, CPLX001-CPLX004, CPLX006, SUPP001, SUPP002, EXC001,
-EXC002, DEF002, DEF004-DEF006, STUB001, STUB003, BOOL001, PROCESS001 and SLEEP001 run on Rust;
-every other rule is listed under `coverage.rules_not_applicable.rust`. Syntax only: no
+Spec 21.1 decisions 57 to 59, milestones R1 to R3 of [proposal-rust.md](proposal-rust.md).
+Opt-in (`**/*.rs`). MAGIC001-MAGIC005, CPLX001-CPLX006, SUPP001, SUPP002, EXC001, EXC002,
+DEF002, DEF004-DEF006, STUB001-STUB003, BOOL001, PROCESS001, SLEEP001, STATE001, ASYNC001,
+ASYNC002, DUP001 and DUP002 run on Rust; every other rule is listed under `coverage.rules_not_applicable.rust`. Syntax only: no
 `rustc`, no `cargo`, no macro expansion.
 
 * **Silenced errors (EXC001, EXC002, DEF005).** `std::panic::catch_unwind` is the one real
@@ -1221,6 +1221,19 @@ every other rule is listed under `coverage.rules_not_applicable.rust`. Syntax on
 * **SLEEP001.** `rules.sleep.rust_sleep_apis`: `std::thread::sleep`, `tokio::time::sleep`,
   `async_std::task::sleep`, resolved through the file's `use` declarations. A
   `Duration::ZERO` or a zero `from_secs`-style duration is a yield.
+* **The module graph (R3).** The tree comes from `mod` declarations (`y.rs` or `y/mod.rs`, under
+  `x/` for a file `x.rs`) and `#[path]`; a path walks `crate`, `self`, `super`, child modules,
+  `use` names, re-exports, globs and the tree's other crates by their `Cargo.toml` name. A file
+  depends on what its `use` declarations and path calls reach, outside test code; a `mod`
+  declaration is not a dependency. CPLX005 reports those cycles and fan-out.
+* **STUB002 (R3).** A `use` of `mockall`, `mockito`, `wiremock` or `httpmock`, or of a path with
+  a test segment, in production code.
+* **STATE001 (R3).** `static mut`, and a `static` holding a `Mutex`, an `RwLock` or an atomic,
+  written from a function.
+* **ASYNC001, ASYNC002 (R3).** A project `async fn` called and dropped, `let _ =` included (the
+  future never runs), and `rules.async_lifecycle.rust_future_apis`; a dropped handle of
+  `tokio::spawn` and its siblings.
+* **DUP001, DUP002 (R3).** Function shapes, opt-in as elsewhere; not a method of a trait impl.
 * **MAGIC002-MAGIC005.** A macro's string and `.expect("...")` are messages. Strings in
   attributes and opaque macros are not read. MAGIC003 uses `rules.sentinels.rust_index_callees`.
   MAGIC005: `"  ".len()`, `"30".parse()`, `i32::from_str("30")`, and numbers in a literal given
@@ -1252,7 +1265,10 @@ lines, 0 parse failures. With `roles = ["test"]` disabling MAGIC001 only: EXC002
 discards, 5 empty handlers, 4 logging-only, 1 replaced), DEF002 13, DEF004 90, DEF005 12, DEF006
 4, BOOL001 8, MAGIC002 5, SLEEP001 2, STUB001 2 (mini-redis's own `unimplemented!()`), STUB003,
 EXC001, PROCESS001, MAGIC003, MAGIC004 and MAGIC005 none. STUB003 reported 69 before trait
-impls were left out, all ripgrep's `is_switch`. 15% of the source is inside macro invocations; expanding the
+impls were left out, all ripgrep's `is_switch`. R3: 360 module edges, 8 cycles from 2 to 12
+files (CPLX005), STATE001 3 (ripgrep's message flags), ASYNC002 7 (all in mini-redis), and with
+`rules.duplicates` on, DUP002 4 and DUP001 none. Of 19,950 call sites 6,092 resolve or are
+probable. 15% of the source is inside macro invocations; expanding the
 standard macros (3,135 of 3,149 sites; the 14 others are `tracing`'s field syntax) leaves
 8.4% opaque, 6% of it ripgrep's own `rgtest!`. MAGIC001 reports 981 numbers, and 152 once
 `roles = ["test"]` disables it, so 829 are in test code; read in a sample of 24 the 152 are

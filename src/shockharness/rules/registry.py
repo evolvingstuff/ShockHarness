@@ -29,7 +29,7 @@ SUPPORTED_LANGUAGES = (*ALL_LANGUAGES, CSHARP, RUST)
 # per-file families of G3 part two.
 WITH_CSHARP = (*ALL_LANGUAGES, CSHARP)
 # The rules that run on Rust: numbers, unit complexity and suppression comments (R1);
-# errors, defaults, placeholders, processes and strings (R2).
+# errors, defaults, placeholders, processes and strings (R2); the module graph (R3).
 WITH_RUST = SUPPORTED_LANGUAGES
 # Languages whose rule coverage is partial: the text report names the rules that do not
 # run on them (coverage.rules_not_applicable lists them for every language).
@@ -878,7 +878,7 @@ CPLX005 = RuleSpec(
     config_section="complexity",
     default_severity=SEVERITY_WARNING,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "Modules import each other in a cycle, or a unit calls more than fan_out_warn distinct "
         "targets."
@@ -1420,7 +1420,7 @@ STUB002 = RuleSpec(
     config_section=STUBS_SECTION,
     default_severity=SEVERITY_WARNING,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "Production code imports a mocking or fake-data library, or a module under tests/, "
         "fixtures/ or mocks/: test behavior wired into the shipped program."
@@ -1588,7 +1588,7 @@ STATE001 = RuleSpec(
     config_section=MODULE_STATE_SECTION,
     default_severity=SEVERITY_WARNING,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "A module-level mutable binding (a container, a let/var, a name named by global) that "
         "functions assign or mutate is shared state with no owner."
@@ -1680,7 +1680,7 @@ ASYNC001 = RuleSpec(
     config_section=ASYNC_SECTION,
     default_severity=SEVERITY_WARNING,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "A coroutine or Promise is created and thrown away: the work may never run (Python) "
         "or finish after the caller has reported success, and its failure is never observed."
@@ -1725,7 +1725,7 @@ ASYNC002 = RuleSpec(
     config_section=ASYNC_SECTION,
     default_severity=SEVERITY_WARNING,
     implemented=True,
-    languages=(PYTHON,),
+    languages=(PYTHON, RUST),
     summary=(
         "asyncio.create_task(...) or ensure_future(...) as a statement drops the task's "
         "handle: nothing awaits it, keeps it alive or retrieves its exception."
@@ -3437,7 +3437,7 @@ DUP001 = RuleSpec(
     config_section=DUPLICATES_SECTION,
     default_severity=SEVERITY_REVIEW,
     implemented=True,
-    languages=ALL_LANGUAGES,
+    languages=(*ALL_LANGUAGES, RUST),
     summary=(
         "The same function body, written out in two or more files: one finding per group of "
         "copies, at the first, listing the rest."
@@ -3468,7 +3468,7 @@ DUP002 = RuleSpec(
     config_section=DUPLICATES_SECTION,
     default_severity=SEVERITY_REVIEW,
     implemented=True,
-    languages=ALL_LANGUAGES,
+    languages=(*ALL_LANGUAGES, RUST),
     summary=(
         "Functions of the same name in several files whose bodies are alike but not the "
         "same: versions of one helper that have drifted. One finding per group, with the "

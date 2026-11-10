@@ -279,7 +279,9 @@ exception = "System.IO.IOException"
 reason = "Save files live on the player's disk"
 ```
 
-**Rust is opt-in (R1).** Add `**/*.rs` to `include`, as for C# below. Cargo's `target/`
+**Rust is opt-in (R1).** Rust's `rules.async_lifecycle.rust_future_apis`,
+`rules.processes.rust_process_apis`, `rules.sleep.rust_sleep_apis` and
+`rules.sentinels.rust_index_callees` work like the other languages' catalogs. Add `**/*.rs` to `include`, as for C# below. Cargo's `target/`
 is excluded either way. `coverage.rules_not_applicable.rust` lists the rules that do not run
 on Rust yet.
 

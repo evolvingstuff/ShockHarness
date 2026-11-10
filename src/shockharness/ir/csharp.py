@@ -41,6 +41,7 @@ from shockharness.ir.model import (
     NO_ANNOTATIONS,
     NO_DATAFLOW,
     NO_DOM,
+    NO_RUST_STRUCTURE,
     NO_STUBS,
     Comment,
     ConstantDefinition,
@@ -193,6 +194,7 @@ def extract_csharp_facts(source: SourceText, filename: str) -> ModuleFacts:
         stubs=NO_STUBS,
         godot=collect_csharp_godot(source, root),
         test_regions=(),
+        rust_structure=NO_RUST_STRUCTURE,
         parse_failure=None,
     )
 

@@ -36,6 +36,7 @@ from shockharness.complexity.csharp_calls import (
     CSharpResolver,
 )
 from shockharness.complexity.metrics import UnitMetrics
+from shockharness.complexity.rust_calls import RustIndex, RustResolver, RustSource
 from shockharness.ir.model import (
     BINDING_CLASS,
     BINDING_FUNCTION,
@@ -52,15 +53,17 @@ from shockharness.ir.model import (
     IMPORT_REEXPORT,
     MODULE_SCOPE,
     NO_RECEIVER_FACTS,
+    NO_RUST_STRUCTURE,
     CallSite,
     ImportFact,
     ModuleBinding,
     ReceiverClass,
     ReceiverFacts,
     ReceiverObject,
+    RustStructure,
     Span,
 )
-from shockharness.rules.registry import CSHARP, JAVASCRIPT_FAMILY, PYTHON
+from shockharness.rules.registry import CSHARP, JAVASCRIPT_FAMILY, PYTHON, RUST
 
 CONFIDENCE_RESOLVED = "resolved"
 CONFIDENCE_PROBABLE = "probable"
@@ -254,6 +257,8 @@ class ModuleInput:
     imports: tuple[ImportFact, ...]
     bindings: tuple[ModuleBinding, ...]
     receivers: ReceiverFacts
+    rust: RustStructure
+    rust_library: str  # the crate name when this file is a Rust library's root, else ""
 
 
 @dataclass(frozen=True)
@@ -397,7 +402,7 @@ def resolved_imports(
     """For each (path, language, imports), the analyzed files its imports resolve to, by
     the module graph's rules, without building the call graph (VERIFY006)."""
     modules = [
-        ModuleInput(path, language, (), imports, (), NO_RECEIVER_FACTS)
+        ModuleInput(path, language, (), imports, (), NO_RECEIVER_FACTS, NO_RUST_STRUCTURE, "")
         for path, language, imports in files
     ]
     index = _ModuleIndex(modules)
@@ -1093,9 +1098,9 @@ IMPORT_TYPE = "type"
 
 
 def _classify_csharp(
-    resolver: CSharpResolver, unit: UnitMetrics, call: CallSite
+    resolver: CSharpResolver | RustResolver, unit: UnitMetrics, call: CallSite
 ) -> tuple[_Resolution, str, CSharpResolution] | None:
-    """(resolution, edge kind, what the C# resolver found) for one C# call site."""
+    """(resolution, edge kind, what the resolver found) for one C# or Rust call site."""
     found = resolver.resolve(unit, call)
     kind = EDGE_CALL
     if call.shape == CALL_NEW:
@@ -1116,7 +1121,11 @@ def _classify_csharp(
 
 
 def _type_edge(
-    resolver: CSharpResolver, path: str, unit: UnitMetrics, call: CallSite, found: CSharpResolution
+    resolver: CSharpResolver | RustResolver,
+    path: str,
+    unit: UnitMetrics,
+    call: CallSite,
+    found: CSharpResolution,
 ) -> ModuleEdge | None:
     """The dependency of ``path`` on the file of the class a call resolved into, unless
     that is the calling class itself (its ``partial`` files are one class)."""
@@ -1141,9 +1150,38 @@ def _type_edge(
 def _file_imports(module: ModuleInput) -> tuple[ImportFact, ...]:
     """The imports that name files: a C# ``using`` names a namespace (G3: C# files depend
     on each other through type edges instead)."""
-    if module.language == CSHARP:
-        return ()
+    if module.language in (CSHARP, RUST):
+        return ()  # Rust: complexity/rust_calls.py walks its module tree
     return module.imports
+
+
+def _rust_index(modules: Sequence[ModuleInput]) -> RustIndex:
+    return RustIndex(
+        [
+            RustSource(m.path, m.units, m.rust, m.receivers.constructed, m.rust_library)
+            for m in modules
+            if m.language == RUST
+        ]
+    )
+
+
+def _rust_use_edges(index: RustIndex) -> list[ModuleEdge]:
+    """One edge per pair of files a ``use`` connects."""
+    seen: dict[tuple[str, str], ModuleEdge] = {}
+    for path, used, target in index.use_edges():
+        if (path, target) not in seen:
+            seen[(path, target)] = ModuleEdge(
+                path,
+                ".".join(used.path),
+                0,
+                IMPORT_NAMES,
+                "",
+                target,
+                CONFIDENCE_RESOLVED,
+                used.span,
+                "use declaration",
+            )
+    return [seen[key] for key in sorted(seen)]
 
 
 def _csharp_resolver(modules: Sequence[ModuleInput]) -> CSharpResolver:
@@ -1192,6 +1230,12 @@ def _edges(
     return tuple(edges)
 
 
+def _new_edges(known: Sequence[ModuleEdge], edges: Sequence[ModuleEdge]) -> list[ModuleEdge]:
+    """``edges`` that join files ``known`` does not already join."""
+    joined = {(e.source, e.target) for e in known}
+    return [e for e in edges if (e.source, e.target) not in joined]
+
+
 def build_call_graph(modules: Sequence[ModuleInput]) -> CallGraph:
     ordered = sorted(modules, key=lambda m: m.path)
     index = _ModuleIndex(ordered)
@@ -1204,13 +1248,15 @@ def build_call_graph(modules: Sequence[ModuleInput]) -> CallGraph:
         per_module_edges[module.path] = edges
         module_edges.extend(edges)
     scopes = {m.path: _scope_for(m, per_module_edges[m.path]) for m in ordered}
-    sites = _Sites(_Resolver(ordered, scopes), _csharp_resolver(ordered))
+    rust = _rust_index(ordered)
+    module_edges.extend(_rust_use_edges(rust))
+    sites = _Sites(_Resolver(ordered, scopes), _csharp_resolver(ordered), RustResolver(rust))
     for module in ordered:
         for unit in module.units:
             sites.unit(module, unit)
     return CallGraph(
         edges=_edges(sites.aggregated),
-        module_edges=tuple([*module_edges, *sites.type_edges()]),
+        module_edges=tuple([*module_edges, *_new_edges(module_edges, sites.type_edges())]),
         unit_keys=tuple(sites.unit_keys),
         paths=tuple(m.path for m in ordered),
         sites=sites.sites,
@@ -1220,9 +1266,10 @@ def build_call_graph(modules: Sequence[ModuleInput]) -> CallGraph:
 class _Sites:
     """Every call site classified, aggregated into edges per (source, target, kind)."""
 
-    def __init__(self, resolver: _Resolver, csharp: CSharpResolver) -> None:
+    def __init__(self, resolver: _Resolver, csharp: CSharpResolver, rust: RustResolver) -> None:
         self.resolver = resolver
         self.csharp = csharp
+        self.rust = rust
         self.aggregated: dict[tuple[str, str, str, str, str], tuple[int, Span, str]] = {}
         self.sites: dict[tuple[str, Span], SiteResolution] = {}
         self.unit_keys: list[str] = []
@@ -1238,13 +1285,14 @@ class _Sites:
     def _classify(
         self, module: ModuleInput, unit: UnitMetrics, call: CallSite
     ) -> tuple[_Resolution, str] | None:
-        if module.language != CSHARP:
+        if module.language not in (CSHARP, RUST):
             return _classify(self.resolver, module.path, unit, call)
-        classified = _classify_csharp(self.csharp, unit, call)
+        typed = self.rust if module.language == RUST else self.csharp
+        classified = _classify_csharp(typed, unit, call)
         if classified is None:
             return None
         resolution, kind, found = classified
-        edge = _type_edge(self.csharp, module.path, unit, call, found)
+        edge = _type_edge(typed, module.path, unit, call, found)
         if edge is not None and (edge.source, str(edge.target)) not in self.types:
             self.types[(edge.source, str(edge.target))] = edge
         return resolution, kind

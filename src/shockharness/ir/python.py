@@ -14,6 +14,7 @@ from shockharness.constants import FIRST_COLUMN
 from shockharness.ir.model import (
     MODULE_SCOPE,
     NO_DOM,
+    NO_RUST_STRUCTURE,
     Comment,
     ConstantDefinition,
     ModuleFacts,
@@ -346,5 +347,6 @@ def extract_python_facts(source: SourceText, filename: str) -> ModuleFacts:
         stubs=collect_python_stubs(source, parsed),
         godot=(),  # Godot names are C#'s (G4)
         test_regions=(),
+        rust_structure=NO_RUST_STRUCTURE,
         parse_failure=None,
     )

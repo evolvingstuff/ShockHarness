@@ -127,6 +127,17 @@ def is_within(node: Node, kinds: Collection[str], stops: Collection[str]) -> boo
     return False
 
 
+def walk_nodes(node: Node) -> list[Node]:
+    """``node`` and everything under it, in source order."""
+    found: list[Node] = []
+    stack = [node]
+    while len(stack) > 0:
+        current = stack.pop()
+        found.append(current)
+        stack.extend(reversed(current.children))
+    return found
+
+
 def count_kinds(node: Node, kinds: Collection[str]) -> int:
     """How many nodes of these kinds the subtree holds, the node itself included."""
     count = 0

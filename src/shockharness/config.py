@@ -594,6 +594,7 @@ GUARDRAIL_CATALOGS = (
     ("async_lifecycle", "python_coroutine_apis"),
     ("async_lifecycle", "javascript_promise_apis"),
     ("async_lifecycle", "csharp_task_apis"),
+    ("async_lifecycle", "rust_future_apis"),
     ("async_lifecycle", "gates"),
     ("call_boundaries", "python_disk_writes"),
     ("call_boundaries", "javascript_disk_writes"),
