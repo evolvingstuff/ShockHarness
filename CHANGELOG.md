@@ -30,6 +30,12 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
   judge the inline tests of production files. New key `rules.types.report_unsafe`; new
   suppression scope `item` in reports. Cache schema "42".
 
+### Fixed
+- **Rust: a fallback closure that never returns is not a default.**
+  `unwrap_or_else(|| panic!(...))`, and closures ending in `unreachable!`, `todo!`,
+  `unimplemented!` or `process::exit`/`abort`, are no longer DEF002 or DEF004 (two false
+  positives in a Rust simulation's tests). Cache schema "43".
+
 ## [0.32.0] - 2026-10-27
 
 The finish-time gate for Claude Code, and two lines of skill guidance.

@@ -4,7 +4,8 @@
   ``.cloned()`` and the like), and ``m.entry(k).or_insert(v)``, ``.or_default()``.
 * DEF004: ``unwrap_or``, ``unwrap_or_default``, ``map_or``, ``map_or_else`` on any other
   receiver, and ``unwrap_or_else(|| v)``. With no types the receiver may be an ``Option``
-  or a ``Result``, so these are approximate.
+  or a ``Result``, so these are approximate. A closure that panics or exits
+  (``|| panic!(...)``) substitutes nothing and is not one.
 * DEF006: ``env::var("X")`` with any of those, and the variable read through ``.ok()``.
 
 DEF001 and DEF003 have no Rust form (no parameter defaults, no truthiness). DEF005 comes
@@ -30,7 +31,7 @@ from shockharness.ir.model import (
     MODULE_SCOPE,
     DefaultFact,
 )
-from shockharness.ir.rust_catches import is_env_read, is_literal_like
+from shockharness.ir.rust_catches import diverges, is_env_read, is_literal_like
 from shockharness.ir.rust_functions import closure_parameters, scope_for
 from shockharness.ir.rust_nodes import Field, Kind
 from shockharness.ir.rust_paths import RustFile, arguments_of, method_of
@@ -134,7 +135,8 @@ class _Collector:
 
     def _fallback_value(self, call: Node, name: str) -> tuple[str, bool] | None:
         """(the fallback as written, whether it is constant-shaped); ``None`` when the
-        method's closure takes the error, which is the catch facts' to read."""
+        method's closure takes the error, which is the catch facts' to read, or never
+        returns (``|| panic!(...)``), which substitutes nothing."""
         arguments = arguments_of(call)
         if name == UNWRAP_OR_DEFAULT or len(arguments) == 0:
             return TYPE_DEFAULT, True
@@ -144,6 +146,8 @@ class _Collector:
             if parameters is not None and len(closure_parameters(parameters)) > 0:
                 return None
             value = _closure_value(value)
+            if diverges(value, self.file):
+                return None
         return self.file.shown(value), is_literal_like(value, self.file)
 
     def _fallback(self, node: Node, scope: str, receiver: Node, name: str) -> None:

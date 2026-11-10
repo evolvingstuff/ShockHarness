@@ -1208,8 +1208,9 @@ every other rule is listed under `coverage.rules_not_applicable.rust`. Syntax on
   (`m.get(k).unwrap_or(&d)`) and `m.entry(k).or_insert(v)` are DEF002. `unwrap_or`,
   `unwrap_or_default`, `unwrap_or_else(|| v)`, `map_or` and `map_or_else` on anything else are
   DEF004, at approximate confidence: without types the receiver may be an `Option` or a
-  `Result`. `env::var("X")` with any of those is DEF006, and its `.ok()` alone is DEF006 at
-  review. DEF001 and DEF003 have no Rust form.
+  `Result`. A closure that panics or exits (`unwrap_or_else(|| panic!(...))`) substitutes
+  nothing and is not reported. `env::var("X")` with any of those is DEF006, and its `.ok()`
+  alone is DEF006 at review. DEF001 and DEF003 have no Rust form.
 * **Placeholders and always-yes checks.** STUB001: `todo!()`, `unimplemented!()`. STUB003: a
   function named as a check whose whole body is `true`. A trait's provided method is a hook
   default while something implements the trait; a method of `impl Trait for T` is not read,

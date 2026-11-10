@@ -218,6 +218,20 @@ def test_defaults_on_rust(make_config: Any) -> None:
     assert messages[16] == "environment variable read as optional; a missing one is None"
 
 
+def test_a_closure_that_never_returns_is_no_fallback(make_config: Any) -> None:
+    text = """\
+fn f(m: Map, o: Option<i32>) {
+    let a = m.get(k).unwrap_or_else(|| {
+        panic!("{} missing", k)
+    });
+    let b = o.unwrap_or_else(|| unreachable!());
+    let c = o.unwrap_or_else(|| std::process::exit(2));
+    let d = o.unwrap_or_else(|| { eprintln!("none"); 0 });
+}
+"""
+    assert lines(run(make_config(OPT_IN), text), "DEF002", "DEF004") == [("DEF004", 7)]
+
+
 def test_a_macro_is_shown_as_written(make_config: Any) -> None:
     text = "fn f(m: M) { let a = m.entry(k).or_insert(vec![]); }\n"
     (message,) = [m for _r, _l, m in found(run(make_config(OPT_IN), text), "DEF002")]

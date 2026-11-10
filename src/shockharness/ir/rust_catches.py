@@ -60,6 +60,10 @@ ENV_READS = frozenset({"std.env.var", "std.env.var_os", "env.var", "env.var_os"}
 PASSED_THROUGH = frozenset({"ok", "map_err"})
 WRITING_MACROS = frozenset({"write", "writeln"})
 RAISING_MACROS = frozenset({"bail", "anyhow"})
+DIVERGING_MACROS = frozenset({"panic", "unreachable", "todo", "unimplemented"})
+DIVERGING_CALLS = frozenset(
+    {"std.process.exit", "process.exit", "std.process.abort", "process.abort"}
+)
 LOGGING_MACROS = frozenset(
     {"trace", "debug", "info", "warn", "error", "print", "println", "eprint", "eprintln", "dbg"}
 )
@@ -201,6 +205,19 @@ def classify_statements(statements: list[Node], name: str | None, file: RustFile
     if value.named_child_count == 0:
         return HandlerBody(BODY_RETURN_FALLBACK, node_text(value))
     return _classify_value(value.named_children[0], name, file)
+
+
+def diverges(body: Node, file: RustFile) -> bool:
+    """``body`` never yields a value: it ends in ``panic!``, ``unreachable!``, ``todo!``,
+    ``unimplemented!`` or a call to ``process::exit`` or ``process::abort``."""
+    statements = _body_statements(body)
+    if len(statements) == 0:
+        return False
+    *_, final = statements
+    last = _unwrapped(final)
+    if macro_of(last, file.expanded) in DIVERGING_MACROS:
+        return True
+    return last.type == CALL and qualified_callee(last, file.names) in DIVERGING_CALLS
 
 
 def _body_statements(body: Node | None) -> list[Node]:

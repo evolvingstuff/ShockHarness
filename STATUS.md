@@ -7360,3 +7360,21 @@ gate: PASS (exit 0)
 $ shockharness diff --base 88acf4c --head HEAD
 0 new, 0 fixed, 195 unchanged finding(s); complexity regressions against base: 0
 ```
+
+## Rust tuning on Centuries-of-Steel — DONE (2026-11-10)
+
+First run of R1-R4 on a Rust project of Tom's (a 6-crate Cargo workspace, 28 files, 15,454
+lines), read from a copy in the session scratchpad; the project itself was not touched.
+
+* 28 files parsed, 0 failures; 1269 findings at strict, 1023 of them MAGIC001 (183 are `2`,
+  57 are array lengths in types such as `[f32; 2]`). TYPE001: 58 narrowing `as` casts, no
+  `unsafe`. The project has no `#[allow]`, `#[ignore]`, `unsafe` or lint settings, so the
+  VERIFY rules have nothing to report; `diff HEAD~13..HEAD` runs with Rust at both revisions.
+* Test detection is exact: 49 cases for the 49 `#[test]` functions, the one inside
+  `proptest!` included. Three have no counted assertion (a helper asserts, or `.unwrap()`).
+* Fixed: `unwrap_or_else(|| panic!(...))` was DEF002 or DEF004 (2 findings). A closure that
+  ends in `panic!`, `unreachable!`, `todo!`, `unimplemented!` or `process::exit`/`abort`
+  substitutes nothing (`rust_catches.diverges`). Cache schema "43".
+* Left as is, for Tom: `let _ = sim.frame();` is EXC002 although `frame()` returns no
+  `Result` (the facts have no types; documented under R2); array lengths in types count as
+  numbers in a type annotation, as Python's `Literal[8080]` does.
