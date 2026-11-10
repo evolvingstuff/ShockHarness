@@ -44,12 +44,17 @@ def parse_failure(source: SourceText, filename: str, error: Node) -> ParseFailur
     )
 
 
+def collapsed(text: str) -> str:
+    """``text`` on one line, cut to the evidence length with an ellipsis."""
+    one_line = " ".join(text.split())
+    if len(one_line) > EVIDENCE_MAX_CHARS:
+        return one_line[: EVIDENCE_MAX_CHARS - len(ELLIPSIS)] + ELLIPSIS
+    return one_line
+
+
 def collapsed_text(node: Node) -> str:
     """The node's text on one line, cut to the evidence length with an ellipsis."""
-    collapsed = " ".join(node_text(node).split())
-    if len(collapsed) > EVIDENCE_MAX_CHARS:
-        return collapsed[: EVIDENCE_MAX_CHARS - len(ELLIPSIS)] + ELLIPSIS
-    return collapsed
+    return collapsed(node_text(node))
 
 
 def excerpt(node: Node) -> str:
@@ -110,6 +115,16 @@ def every_operand_accepted(value: Node, operands: Callable[[Node], list[Node] | 
             return False
         stack.extend(found)
     return True
+
+
+def is_within(node: Node, kinds: Collection[str], stops: Collection[str]) -> bool:
+    """Some ancestor of ``node`` is one of ``kinds``, with none of ``stops`` before it."""
+    current = node.parent
+    while current is not None and current.type not in stops:
+        if current.type in kinds:
+            return True
+        current = current.parent
+    return False
 
 
 def count_kinds(node: Node, kinds: Collection[str]) -> int:

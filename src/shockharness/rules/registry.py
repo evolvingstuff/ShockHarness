@@ -28,7 +28,8 @@ SUPPORTED_LANGUAGES = (*ALL_LANGUAGES, CSHARP, RUST)
 # exceptions, defaults, RESULT001, BOOL001 and STUB001 (G2); dead code, CPLX005 and the
 # per-file families of G3 part two.
 WITH_CSHARP = (*ALL_LANGUAGES, CSHARP)
-# The rules that run on Rust: numbers, unit complexity and suppression comments (R1).
+# The rules that run on Rust: numbers, unit complexity and suppression comments (R1);
+# errors, defaults, placeholders, processes and strings (R2).
 WITH_RUST = SUPPORTED_LANGUAGES
 # Languages whose rule coverage is partial: the text report names the rules that do not
 # run on them (coverage.rules_not_applicable lists them for every language).
@@ -120,7 +121,7 @@ EXC001 = RuleSpec(
     config_section="rules.exceptions",
     default_severity=SEVERITY_ERROR,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "Every catch is forbidden unless the file is inside a configured boundary that names "
         "exactly the exception the handler catches."
@@ -197,7 +198,7 @@ EXC002 = RuleSpec(
     config_section="rules.exceptions",
     default_severity=SEVERITY_ERROR,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "A handler that passes, only logs, returns a fabricated value, or replaces the exception "
         "without its cause hides the failure, even inside an approved boundary."
@@ -425,7 +426,7 @@ DEF002 = RuleSpec(
     config_section="rules.defaults",
     default_severity=SEVERITY_ERROR,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "mapping.get(key, fallback), getattr(obj, name, fallback), obj?.x ?? fallback and "
         "destructuring defaults substitute a value for data that is not there."
@@ -554,7 +555,7 @@ DEF004 = RuleSpec(
     config_section="rules.defaults",
     default_severity=SEVERITY_ERROR,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "'x ?? default' and 'x if x is not None else default' substitute a value for a missing "
         "one; strict mode fails clear substitutions."
@@ -608,7 +609,7 @@ DEF005 = RuleSpec(
     config_section="rules.defaults",
     default_severity=SEVERITY_ERROR,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "A handler that returns a literal, a module-level constant, an empty constructor, or a "
         "helper's literal converts a failure into a value."
@@ -664,7 +665,7 @@ DEF006 = RuleSpec(
     config_section="rules.defaults",
     default_severity=SEVERITY_ERROR,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "os.getenv('X', value), process.env.X || value and friends decide configuration at the "
         "point of use instead of at a validated configuration boundary."
@@ -1371,7 +1372,7 @@ STUB001 = RuleSpec(
     config_section=STUBS_SECTION,
     default_severity=SEVERITY_WARNING,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "Production code that raises NotImplementedError, raises NotImplemented, throws "
         "'not implemented', or is an empty function body ships a stub instead of behavior."
@@ -1549,7 +1550,7 @@ BOOL001 = RuleSpec(
     config_section=BOOLEAN_ARGUMENTS_SECTION,
     default_severity=SEVERITY_REVIEW,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "A True/False literal passed positionally to a call with several arguments does not "
         "say what it switches: analyze(path, cfg, None, False)."
@@ -1889,7 +1890,7 @@ PROCESS001 = RuleSpec(
     config_section=PROCESSES_SECTION,
     default_severity=SEVERITY_WARNING,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "A shell command built from data (an injection waiting for the right value), or a "
         "process API that returns its exit status with nothing checking it (a failed "
@@ -2067,7 +2068,7 @@ SLEEP001 = RuleSpec(
     config_section=SLEEP_SECTION,
     default_severity=SEVERITY_REVIEW,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "time.sleep / asyncio.sleep / an awaited setTimeout waits a fixed time where the "
         "code needs a condition: too short and it races, too long and it is slow."
@@ -2189,7 +2190,7 @@ STUB003 = RuleSpec(
     config_section="rules.stubs",
     default_severity=SEVERITY_REVIEW,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "A function named as a check (is_admin, can_edit, validate_token) whose whole body "
         "returns True: a success-shaped placeholder."
@@ -2493,7 +2494,7 @@ MAGIC003 = RuleSpec(
     config_section=SENTINELS_SECTION,
     default_severity=SEVERITY_REVIEW,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "A -1 (by default) that stands for a value: assigned, returned, passed, or a dict / "
         "object entry (selected_index = -1, exitCode: -1), where it often encodes a meaning of "
@@ -2545,7 +2546,7 @@ MAGIC004 = RuleSpec(
     config_section="rules.magic_numbers",
     default_severity=SEVERITY_REVIEW,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "A module-level named constant whose name is only number words or digits (TWO = 2, "
         "ONE_HUNDRED = 100, VALUE_100 = 100): the name restates the value."
@@ -2589,7 +2590,7 @@ MAGIC005 = RuleSpec(
     config_section="rules.magic_numbers",
     default_severity=SEVERITY_WARNING,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "A number MAGIC001 would report, written so that it does not see it: the length of a "
         'literal written for its length (len("  "), len(("a", "b")), [a, b].length), a string '
@@ -3626,7 +3627,7 @@ MAGIC002 = RuleSpec(
     config_section=MAGIC_STRINGS_SECTION,
     default_severity=SEVERITY_REVIEW,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "The same string literal (a status, an endpoint, a header, an error code) is written "
         "out at several places across files: one decision copied around, which a rename or "

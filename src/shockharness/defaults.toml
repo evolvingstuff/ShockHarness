@@ -158,6 +158,10 @@ csharp_index_callees = [
   ".Substring", ".ElementAt", ".Insert", ".RemoveAt", ".IndexOf", ".LastIndexOf",
   ".GetRange", ".Skip", ".Take", "Mathf.Wrap", "Mathf.PosMod",
 ]
+rust_index_callees = [
+  ".nth", ".skip", ".take", ".step_by", ".get", ".get_mut", ".insert", ".remove", ".swap",
+  ".split_at", ".truncate", ".with_capacity",
+]
 # Names (the last part of an assigned name, or an entry's key) whose -1 a platform
 # standard defines: HTML's tabIndex = -1 is "focusable, not in the Tab order". Adding one
 # is a deviation. A -1 passed to a callee that the same file also passes 1 (move(-1),
@@ -185,6 +189,11 @@ kinds = ["argument", "subscript", "compare", "value"]
 message_callees = [
   "debug", "info", "warning", "warn", "error", "exception", "critical", "fatal", "log",
   "print", "trace", "fail", "skip", "xfail",
+  # Rust (R2): the string of a macro or of .expect() is a message.
+  "assert!", "assert_eq!", "assert_ne!", "debug_assert!", "debug_assert_eq!", "debug_assert_ne!",
+  "format!", "print!", "println!", "eprint!", "eprintln!", "write!", "writeln!", "panic!",
+  "todo!", "unimplemented!", "unreachable!", "trace!", "debug!", "info!", "warn!", "error!",
+  "anyhow!", "bail!", "ensure!", "expect!",
 ]
 # Values never reported. Adding one is a deviation.
 allowed = ["utf-8", "utf8", "__main__", "strict", "replace", "ignore", "ascii"]
@@ -517,6 +526,8 @@ javascript_process_apis = [
   "child_process.spawnSync",
 ]
 csharp_process_apis = ["Process.Start", "OS.Execute", "OS.CreateProcess", "OS.ExecuteWithPipe"]
+# Rust (R2): resolved through the file's `use` declarations.
+rust_process_apis = ["std.process.Command.new", "tokio.process.Command.new"]
 
 [tool.shockharness.rules.results]          # RESULT001
 enabled = true
@@ -665,6 +676,8 @@ python_sleep_apis = ["time.sleep", "asyncio.sleep", "trio.sleep", "anyio.sleep"]
 # AwaitMillis waits in a test (reported once "test" is in roles). GetTree().CreateTimer
 # is a game timer, not a wait for a condition, and is not listed.
 csharp_sleep_apis = ["Thread.Sleep", "Task.Delay", "OS.DelayMsec", "OS.DelayUsec", "AwaitMillis"]
+# Rust (R2): resolved through the file's `use` declarations.
+rust_sleep_apis = ["std.thread.sleep", "tokio.time.sleep", "async_std.task.sleep"]
 
 [tool.shockharness.rules.retry]            # RETRY001
 enabled = true

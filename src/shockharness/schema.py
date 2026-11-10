@@ -166,7 +166,7 @@ UNSUPPORTED_SOURCE_POLICIES = ("fail", "warn", "ignore")
 NAMED_CONSTANT_MODES = ("report", "allow")
 LANGUAGES = ("python", "javascript", "typescript")
 # A catch boundary may name C# (G2, decision 41); contracts and catalogs do not cover it yet.
-BOUNDARY_LANGUAGES = (*LANGUAGES, "csharp")
+BOUNDARY_LANGUAGES = (*LANGUAGES, "csharp", "rust")
 # Built-in profiles, strictest first. "strict" is the bundled defaults; the others are
 # overlays shipped as package data under shockharness/profiles/.
 PROFILE_STRICT = "strict"
@@ -452,6 +452,7 @@ CONFIG_SCHEMA = TableField(
                         "python_process_apis": ListField(StrField(allow_empty=False)),
                         "javascript_process_apis": ListField(StrField(allow_empty=False)),
                         "csharp_process_apis": ListField(StrField(allow_empty=False)),
+                        "rust_process_apis": ListField(StrField(allow_empty=False)),
                     },
                     required=(),
                 ),
@@ -482,6 +483,7 @@ CONFIG_SCHEMA = TableField(
                         **GUARDRAIL_COMMON,
                         "python_sleep_apis": ListField(StrField(allow_empty=False)),
                         "csharp_sleep_apis": ListField(StrField(allow_empty=False)),
+                        "rust_sleep_apis": ListField(StrField(allow_empty=False)),
                     },
                     required=(),
                 ),
@@ -500,6 +502,7 @@ CONFIG_SCHEMA = TableField(
                         "python_index_callees": ListField(StrField(allow_empty=False)),
                         "javascript_index_callees": ListField(StrField(allow_empty=False)),
                         "csharp_index_callees": ListField(StrField(allow_empty=False)),
+                        "rust_index_callees": ListField(StrField(allow_empty=False)),
                         "standard_targets": ListField(StrField(allow_empty=False)),
                     },
                     required=(),

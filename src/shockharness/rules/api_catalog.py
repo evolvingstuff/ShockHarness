@@ -50,6 +50,7 @@ from shockharness.rules.registry import (
     PYTHON,
     RESULT001,
     RETRY001,
+    RUST,
     SLEEP001,
     STUB003,
     TYPE001,
@@ -80,6 +81,8 @@ STATUS_APIS = frozenset(
         "child_process.spawnSync",
         "Process.Start",
         "OS.Execute",
+        "std.process.Command.new",
+        "tokio.process.Command.new",
     }
 )
 # APIs whose result carries the status as a field the caller must read: ``returncode``,
@@ -207,6 +210,7 @@ PROCESS_API_KEYS = {
     JAVASCRIPT: "javascript_process_apis",
     TYPESCRIPT: "javascript_process_apis",
     CSHARP: "csharp_process_apis",
+    RUST: "rust_process_apis",
 }
 # The catalog key of each language (TypeScript shares JavaScript's; C# since G2).
 MUST_USE_KEYS = {
@@ -348,7 +352,11 @@ def _type001(
 # -- SLEEP001 / RETRY001 / BATCH001 / STUB003 --------------------------------------------
 
 
-def _listed_csharp(callee: str, apis: set[str]) -> bool:
+# The languages whose sleep catalog matches a callee by its last segments.
+DOTTED_SLEEP_KEYS = {CSHARP: "csharp_sleep_apis", RUST: "rust_sleep_apis"}
+
+
+def _listed(callee: str, apis: set[str]) -> bool:
     """``Thread.Sleep`` matches ``System.Threading.Thread.Sleep`` and ``Thread.Sleep``;
     ``AwaitMillis`` matches a call of it on any receiver."""
     return any(callee == api or callee.endswith("." + api) for api in apis)
@@ -362,7 +370,9 @@ def _sleep001(
     facts: ModuleFacts, source: SourceText, path: str, language: str, settings: Mapping[str, Any]
 ) -> list[Finding]:
     apis = {str(a) for a in settings["python_sleep_apis"]}
-    csharp_apis = {str(a) for a in settings["csharp_sleep_apis"]}
+    dotted = {
+        language: {str(a) for a in settings[key]} for language, key in DOTTED_SLEEP_KEYS.items()
+    }
     aliases = import_aliases(facts.imports, language)
     found: list[Finding] = []
     for sleep in facts.catalog.sleeps:
@@ -371,9 +381,11 @@ def _sleep001(
         qualified = qualified_callee(sleep.callee, aliases)
         if language == PYTHON and qualified not in apis:
             continue
-        if language == CSHARP and not _listed_csharp(sleep.callee, csharp_apis):
+        if language in DOTTED_SLEEP_KEYS and not _listed(sleep.callee, dotted[language]):
             continue
-        if language not in (PYTHON, CSHARP) and not _javascript_sleep(sleep.callee, qualified):
+        if language not in (PYTHON, *DOTTED_SLEEP_KEYS) and not _javascript_sleep(
+            sleep.callee, qualified
+        ):
             continue
         what = "polls with a fixed sleep in a loop" if sleep.in_loop else "waits a fixed time"
         found.append(
@@ -484,8 +496,8 @@ def _class_bases(
     for file in files:
         for declared in file.catalog.classes:
             resolved = [_resolve_base(file.path, b, defined, imported) for b in declared.bases]
-            if file.language == CSHARP:
-                # C# imports namespaces: a base is any project class of that simple name.
+            if file.language in (CSHARP, RUST):
+                # C# and Rust (until R3): a base is any project class of that simple name.
                 resolved = [found for b in declared.bases for found in _named(by_name, b)]
             bases[(file.path, declared.name)] = [r for r in resolved if r is not None]
     return bases

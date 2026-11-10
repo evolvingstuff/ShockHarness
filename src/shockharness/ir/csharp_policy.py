@@ -58,7 +58,7 @@ from shockharness.ir.model import (
     SleepCall,
     TypeEscape,
 )
-from shockharness.ir.tree_sitter_common import node_span, node_text
+from shockharness.ir.tree_sitter_common import is_within, node_span, node_text
 from shockharness.source import SourceText
 
 STATIC = "static"
@@ -258,12 +258,7 @@ def _type_escape(node: Node, source: SourceText) -> TypeEscape | None:
 
 def _in_loop(call: Node) -> bool:
     """Inside a loop of the call's own function (a lambda or local function stops it)."""
-    current = call.parent
-    while current is not None and current.type not in FUNCTION_TYPES:
-        if current.type in LOOP_STATEMENTS:
-            return True
-        current = current.parent
-    return False
+    return is_within(call, LOOP_STATEMENTS, FUNCTION_TYPES)
 
 
 def _sleep(call: Node, source: SourceText) -> SleepCall | None:

@@ -60,6 +60,10 @@ from shockharness.ir.model import (
     CATCH_MANAGER,
     CATCH_PROMISE,
     CATCH_PROMISE_THEN,
+    CATCH_RUST_DISCARD,
+    CATCH_RUST_ERR,
+    CATCH_RUST_FALLBACK,
+    CATCH_RUST_PANIC,
     CONFIDENCE_APPROXIMATE,
     CONFIDENCE_EXACT,
     CONFIDENCE_UNRESOLVED,
@@ -80,6 +84,7 @@ from shockharness.rules.registry import (
     EXC003,
     JAVASCRIPT,
     PYTHON,
+    RUST,
     TYPESCRIPT,
     RuleSpec,
 )
@@ -95,7 +100,14 @@ KIND_LABELS: Mapping[str, str] = {
     CATCH_PROMISE_THEN: "promise .then rejection handler",
     CATCH_MANAGER: "context manager",
     CATCH_CSHARP: "catch clause",
+    CATCH_RUST_PANIC: "catch_unwind",
+    CATCH_RUST_ERR: "Err handler",
+    CATCH_RUST_DISCARD: "discarded result",
+    CATCH_RUST_FALLBACK: "unwrap_or_else closure",
 }
+# Rust: every Result is handled by one of these, so what EXC002 and DEF005 say about the
+# handler is the point, and none of them is a catch for EXC001 to approve.
+VALUE_HANDLERS = frozenset({CATCH_RUST_ERR, CATCH_RUST_DISCARD, CATCH_RUST_FALLBACK})
 SUPPRESS_MANAGER = "contextlib.suppress"
 EXC002_CLASSIFICATIONS = frozenset(
     {BODY_EMPTY, BODY_LOGGING_ONLY, BODY_RETURN_FALLBACK, BODY_RAISE_OTHER}
@@ -207,6 +219,14 @@ def bare_status(catch: CatchFact) -> str:
 
 
 def evaluate_approval(catch: CatchFact, applicable: tuple[Boundary, ...]) -> Approval:
+    if catch.kind in VALUE_HANDLERS:
+        return Approval(
+            approved=True,
+            boundaries=(),
+            problems=(),
+            confidence=CONFIDENCE_EXACT,
+            status=STATUS_VIOLATION,
+        )
     if catch.bare:
         return Approval(
             approved=False,
@@ -481,23 +501,28 @@ GUARD_ONLY_REMEDIES = (
 )
 
 
+def handled_noun(catch: CatchFact) -> str:
+    return "error" if catch.kind in VALUE_HANDLERS else "exception"
+
+
 def _exc002_message(catch: CatchFact, body: HandlerBody, guard: str | None) -> str:
     label = KIND_LABELS[catch.kind]
+    noun = handled_noun(catch)
     if guard is not None:
         label += f" after the transparent guard {guard}(...)"
     classification = body.classification
     if classification == BODY_EMPTY:
-        message = f"{label} swallows the exception: {body.detail}"
+        message = f"{label} swallows the {noun}: {body.detail}"
         if guard is not None:
             # The guard re-raised everything unexpected and nothing follows it: the expected
             # errors vanish. Say what satisfies the policy (0.3.0, item 5).
             message += GUARD_ONLY_REMEDIES
         return message
     if classification == BODY_LOGGING_ONLY:
-        return f"{label} only logs the exception; logging is not handling"
+        return f"{label} only logs the {noun}; logging is not handling"
     if classification == BODY_RETURN_FALLBACK:
-        return f"{label} converts the exception into a fallback value: {body.detail}"
-    return f"{label} replaces the exception without preserving its cause: {body.detail}"
+        return f"{label} converts the {noun} into a fallback value: {body.detail}"
+    return f"{label} replaces the {noun} without preserving its cause: {body.detail}"
 
 
 def _exc003(
@@ -549,6 +574,7 @@ BOUNDARY_LANGUAGES = {
     JAVASCRIPT: frozenset({JAVASCRIPT}),
     TYPESCRIPT: frozenset({TYPESCRIPT, JAVASCRIPT}),
     CSHARP: frozenset({CSHARP}),
+    RUST: frozenset({RUST}),
 }
 
 

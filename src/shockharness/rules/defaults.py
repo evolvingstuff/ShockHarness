@@ -76,7 +76,12 @@ from shockharness.ir.model import (
     ModuleFacts,
     Span,
 )
-from shockharness.rules.exceptions import KIND_LABELS, Boundary, evaluate_approval
+from shockharness.rules.exceptions import (
+    KIND_LABELS,
+    Boundary,
+    evaluate_approval,
+    handled_noun,
+)
 from shockharness.rules.registry import (
     CSHARP,
     DEF001,
@@ -87,6 +92,7 @@ from shockharness.rules.registry import (
     DEF006,
     JAVASCRIPT,
     PYTHON,
+    RUST,
     SEVERITY_ERROR,
     SEVERITY_REVIEW,
     TYPESCRIPT,
@@ -157,6 +163,7 @@ MISSING_VALUE_NAMES = {
     JAVASCRIPT: "null or undefined",
     TYPESCRIPT: "null or undefined",
     CSHARP: "null",
+    RUST: "None or an error",
 }
 MISSING_KEY_KINDS = frozenset(
     {KIND_MEMBERSHIP_TERNARY, KIND_MEMBERSHIP_RETURN, KIND_FALLBACK_HELPER, KIND_GETATTR}
@@ -388,7 +395,7 @@ def _returned_fallbacks(
             section_severity(settings, SEVERITY_ERROR),
             path,
             catch.span,
-            f"{KIND_LABELS[catch.kind]} converts the exception into a fallback value: "
+            f"{KIND_LABELS[catch.kind]} converts the {handled_noun(catch)} into a fallback value: "
             f"{catch.body.detail} (EXC002 classification return_fallback; the handler is "
             "reported once, here)",
             source,

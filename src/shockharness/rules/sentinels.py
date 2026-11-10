@@ -23,7 +23,7 @@ from shockharness.ir.model import (
     SentinelUse,
 )
 from shockharness.rules.guardrails import import_aliases, qualified_callee
-from shockharness.rules.registry import CSHARP, JAVASCRIPT, MAGIC003, PYTHON, TYPESCRIPT
+from shockharness.rules.registry import CSHARP, JAVASCRIPT, MAGIC003, PYTHON, RUST, TYPESCRIPT
 from shockharness.source import SourceText
 
 KEYWORD_SEPARATOR = "="
@@ -36,6 +36,7 @@ INDEX_CALLEE_KEYS = {
     JAVASCRIPT: "javascript_index_callees",
     TYPESCRIPT: "javascript_index_callees",
     CSHARP: "csharp_index_callees",
+    RUST: "rust_index_callees",
 }
 
 

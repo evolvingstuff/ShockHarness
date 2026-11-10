@@ -1,7 +1,8 @@
 # Rust as a fifth language
 
 Status: **accepted (Tom, 2026-11-10: every recommendation; question 7, which project, left
-open); R1 built (decision 57).** R2 to R4 are not started.
+open); R1 built (decision 57); R2 built (decision 58; question 5 answered by measuring: no
+`unwrap` rule).** R3 and R4 are not started.
 
 ## Recommendation in one paragraph
 

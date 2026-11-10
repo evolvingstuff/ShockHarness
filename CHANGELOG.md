@@ -12,6 +12,12 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
   lists the others as not applicable. The arguments of the standard macros are read as
   expressions. `#[cfg(test)]` and `#[test]` items are **test regions**: a rule that does not
   apply to the test role is not applied inside them. Cache schema "39".
+- **Rust errors, defaults, stubs, processes, sleeps and strings (milestone R2, decision 58).**
+  EXC001 (`catch_unwind`, approved by a boundary for `panic`), EXC002 (`let _ = call();`,
+  `.ok();`, empty or logging `Err` handlers), DEF002, DEF004-DEF006 (the `unwrap_or` family),
+  STUB001, STUB003, BOOL001, PROCESS001, SLEEP001 and MAGIC002-MAGIC005. New keys
+  `rules.processes.rust_process_apis`, `rules.sleep.rust_sleep_apis`,
+  `rules.sentinels.rust_index_callees`; `language = "rust"` in a boundary. Cache schema "40".
 
 ## [0.32.0] - 2026-10-27
 

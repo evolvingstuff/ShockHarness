@@ -7239,3 +7239,40 @@ $ shockharness check .
 shockharness 0.32.0: 276 file(s), 276 analyzed, 0 failed; 195 finding(s), 8 suppressed
 gate: PASS (exit 0)
 ```
+
+## Milestone R2: Rust errors, defaults, stubs, processes, sleeps, strings — DONE (2026-11-10)
+
+Tom's go-ahead ("Start R2"), spec 21.1 decision 58. New: `ir/rust_catches.py`,
+`rust_defaults.py`, `rust_policy.py`, `rust_strings.py`, `rust_paths.py` (`use` declarations,
+and `RustFile`, which shows a node as written rather than as rewritten). EXC001, EXC002,
+DEF002, DEF004-DEF006, STUB001, STUB003, BOOL001, PROCESS001, SLEEP001 and MAGIC002-MAGIC005
+list Rust. Cache schema "40".
+
+What the corpus changed: STUB003 first reported 69 `is_switch` methods in ripgrep, each an
+`impl Flag for X` answering the trait's question; a method of a trait impl is no longer
+read. BOOL001 first reported 34, 26 of them `map_or` and atomics, whose Boolean is the value
+handled. Tests caught: `|_|` is an unnamed child in the grammar, so `unwrap_or_else(|_| 0)`
+read as a no-parameter closure and went to DEF004 instead of DEF005 (and closures with `_`
+were undercounted in `parameters`); `use std::thread::{self, sleep}` did not bind `thread`.
+A message built from a rewritten macro said `vec_()`.
+
+**`unwrap`/`expect`, measured, no rule (proposal question 5).** Production code outside test
+regions: ripgrep 103 (2.1 per thousand lines), fd 14 (2.5), mini-redis 9 (2.4). Most of a
+16-line sample of `.unwrap()`, read without the surrounding code, states an invariant.
+Clippy's `unwrap_used` covers a project that wants it. Row in docs/ideas.md.
+
+**Measured** on ripgrep, fd and mini-redis (the same commits as R1), MAGIC001 disabled for
+the test role: EXC002 26 (16 discards, 5 empty handlers, 4 logging-only, 1 replaced), DEF002
+13, DEF004 90, DEF005 12, DEF006 4, BOOL001 8, MAGIC002 5, SLEEP001 2, STUB001 2. EXC001,
+STUB003, PROCESS001, MAGIC003, MAGIC004 and MAGIC005 find nothing there; the tests cover them.
+New tests: `tests/unit/test_rust_rules.py` (19 with its parameters).
+
+```text
+$ mypy
+Success: no issues found in 178 source files
+$ pytest -q -n auto
+1622 passed in 63.87s
+$ shockharness check .
+shockharness 0.32.0: 282 file(s), 282 analyzed, 0 failed; 195 finding(s), 8 suppressed
+gate: PASS (exit 0)
+```

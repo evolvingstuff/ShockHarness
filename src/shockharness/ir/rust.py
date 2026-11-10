@@ -19,10 +19,8 @@ from shockharness.ir.model import (
     MODULE_SCOPE,
     NO_ANNOTATIONS,
     NO_ASYNC,
-    NO_CATALOG,
     NO_DATAFLOW,
     NO_DOM,
-    NO_GUARDRAILS,
     NO_RECEIVER_FACTS,
     NO_STUBS,
     NO_USAGE,
@@ -33,11 +31,16 @@ from shockharness.ir.model import (
     NumericLiteral,
     failed_facts,
 )
+from shockharness.ir.rust_catches import collect_rust_catches
+from shockharness.ir.rust_defaults import collect_rust_defaults
 from shockharness.ir.rust_functions import collect_rust_functions, scope_for
 from shockharness.ir.rust_macros import expand
 from shockharness.ir.rust_nodes import Field, Kind
 from shockharness.ir.rust_numbers import parse_rust_number
+from shockharness.ir.rust_paths import RustFile, use_names
+from shockharness.ir.rust_policy import collect_rust_policy
 from shockharness.ir.rust_regions import collect_test_regions
+from shockharness.ir.rust_strings import collect_rust_strings
 from shockharness.ir.tree_sitter_common import (
     every_operand_accepted,
     first_error,
@@ -77,7 +80,15 @@ def extract_rust_facts(source: SourceText, filename: str) -> ModuleFacts:
     root, error, expanded = parse_rust(source.text)
     if error is not None:
         return failed_facts(RUST_LANGUAGE, PARSER_NAME, parse_failure(source, filename, error))
+    file = RustFile(source, source.text.encode("utf-8"), expanded, use_names(root))
+    return _module_facts(file, root)
+
+
+def _module_facts(file: RustFile, root: Node) -> ModuleFacts:
+    source = file.source
     held = _definition_literals(root)
+    guardrails, catalog = collect_rust_policy(file, root)
+    strings, sentinels, disguises = collect_rust_strings(file, root)
     literals, comments = _literals_and_comments(source, root, held)
     return ModuleFacts(
         language=RUST_LANGUAGE,
@@ -85,22 +96,22 @@ def extract_rust_facts(source: SourceText, filename: str) -> ModuleFacts:
         numeric_literals=literals,
         constants=_definitions(source, root),
         comments=comments,
-        catches=(),
+        catches=collect_rust_catches(file, root),
         managers=(),
-        defaults=(),
-        functions=collect_rust_functions(source, root, comments, expanded),
+        defaults=collect_rust_defaults(file, root),
+        functions=collect_rust_functions(source, root, comments, file.expanded),
         imports=(),
         bindings=(),
         verification=NO_VERIFICATION,
-        guardrails=NO_GUARDRAILS,
+        guardrails=guardrails,
         asynchrony=NO_ASYNC,
-        catalog=NO_CATALOG,
+        catalog=catalog,
         dataflow=NO_DATAFLOW,
-        sentinels=(),
-        strings=(),
+        sentinels=sentinels,
+        strings=strings,
         dom=NO_DOM,
         receivers=NO_RECEIVER_FACTS,
-        disguises=(),
+        disguises=disguises,
         annotations=NO_ANNOTATIONS,
         usage=NO_USAGE,
         shapes=(),

@@ -421,10 +421,11 @@ Stated so that a clean report is never read as more than it is.
 * Declaration files (`**/*.d.ts`) are excluded by default; listing one
   explicitly analyzes it like any TypeScript file.
 
-## Rust (milestone R1)
+## Rust (milestones R1 and R2)
 
-* **Opt-in and partial.** MAGIC001, CPLX001-CPLX004, CPLX006, SUPP001 and SUPP002 run on
-  `.rs` files. Every other rule has no Rust facts yet: `coverage.rules_not_applicable.rust`
+* **Opt-in and partial.** MAGIC001-MAGIC005, CPLX001-CPLX004, CPLX006, SUPP001, SUPP002,
+  EXC001, EXC002, DEF002, DEF004-DEF006, STUB001, STUB003, BOOL001, PROCESS001 and SLEEP001 run
+  on `.rs` files. Every other rule has no Rust facts yet: `coverage.rules_not_applicable.rust`
   lists them, and the text report prints a warning naming them. Rust has no module graph
   yet, so CPLX005 does not run and Rust files are left out of the call graph.
 * **Syntax only.** No `rustc`, no `cargo`, no rust-analyzer, no macro expansion, no types.
@@ -435,6 +436,14 @@ Stated so that a clean report is never read as more than it is.
   item goes, stays a token tree. In a token tree (every other macro, and `macro_rules!`
   bodies) calls and control flow are invisible; numbers are seen as tokens, so `-1` reads
   as `1`, and a number in a macro's template is reported where the template is written.
+* **Errors and fallbacks (R2) have no types.** `let _ = call();` is reported whatever the
+  call returns, so a call that cannot fail is reported too. `unwrap_or` and the like are read
+  as a fallback on an `Option` or a `Result` alike. `if let Ok(v) = x { ... }` with no `else`,
+  and `while let Ok(..)`, also drop the error and are not read. A method resolved by name
+  (`.get`, `.ok`, `.entry`) may belong to a project type.
+* **PROCESS001 and SLEEP001 (R2)** follow a `Command` only along its method chain: one held
+  in a variable and run later is not linked to its status check. Names come from the file's
+  own `use` declarations; a glob `use a::*` binds nothing that is known.
 * **Test regions** are found from attributes in the file. A `#[cfg(test)] mod helpers;`
   declared elsewhere makes `helpers.rs` test code, which R1 cannot see without the module
   graph: the default globs cover `tests.rs` and `tests/`, and others need a `file_roles`

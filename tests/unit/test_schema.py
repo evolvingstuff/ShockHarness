@@ -55,7 +55,7 @@ def test_boundary_language_enum() -> None:
         "rules": {
             "exceptions": {
                 "boundaries": [
-                    {"path": "x/**", "language": "rust", "exception": "E", "reason": "r"},
+                    {"path": "x/**", "language": "cobol", "exception": "E", "reason": "r"},
                 ]
             }
         }
@@ -63,7 +63,7 @@ def test_boundary_language_enum() -> None:
     messages = issues_for(raw)
     assert messages == [
         "rules.exceptions.boundaries[0].language: must be one of 'python', 'javascript', "
-        "'typescript', 'csharp', got 'rust'"
+        "'typescript', 'csharp', 'rust', got 'cobol'"
     ]
 
 

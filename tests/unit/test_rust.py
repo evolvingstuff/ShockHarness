@@ -363,6 +363,10 @@ def test_the_rules_that_run_on_rust() -> None:
     running = {r.rule_id for r in registry.RULES if registry.RUST in r.languages}
     assert running == {
         "MAGIC001",
+        "MAGIC002",
+        "MAGIC003",
+        "MAGIC004",
+        "MAGIC005",
         "CPLX001",
         "CPLX002",
         "CPLX003",
@@ -370,8 +374,19 @@ def test_the_rules_that_run_on_rust() -> None:
         "CPLX006",
         "SUPP001",
         "SUPP002",
+        "EXC001",
+        "EXC002",
+        "DEF002",
+        "DEF004",
+        "DEF005",
+        "DEF006",
+        "STUB001",
+        "STUB003",
+        "BOOL001",
+        "PROCESS001",
+        "SLEEP001",
     }
-    assert "EXC001" in registry.not_applicable_ids(registry.RUST)
+    assert "TYPE001" in registry.not_applicable_ids(registry.RUST)
     assert registry.RUST in registry.PARTIAL_LANGUAGES
 
 
@@ -394,7 +409,7 @@ def test_rust_next_to_python_and_the_coverage_list(empty_root: Path, make_config
     config = make_config('include = ["**/*.rs", "**/*.py"]\n')
     report = analyze_paths([empty_root], empty_root, config, OPTIONS)
     assert [(f.rule_id, f.path) for f in report.findings] == [("MAGIC001", "lib.rs")]
-    assert "EXC001" in report.coverage["rules_not_applicable"]["rust"]
+    assert "TYPE001" in report.coverage["rules_not_applicable"]["rust"]
 
 
 @pytest.mark.parametrize(
@@ -409,3 +424,8 @@ def test_rust_next_to_python_and_the_coverage_list(empty_root: Path, make_config
 )
 def test_deep_nesting_is_read_without_recursion(text: str) -> None:
     assert facts_of(text).parse_failure is None
+
+
+def test_a_closure_parameter_named_underscore_counts() -> None:
+    facts = facts_of("fn f() { g(|_| 1); g(|_, x| 2); g(|| 3); }\n")
+    assert [c.parameters for c in facts.functions if c.kind == "arrow"] == [1, 2, 0]

@@ -280,8 +280,8 @@ reason = "Save files live on the player's disk"
 ```
 
 **Rust is opt-in (R1).** Add `**/*.rs` to `include`, as for C# below. Cargo's `target/`
-is excluded either way. Only MAGIC001, CPLX001-CPLX004, CPLX006, SUPP001 and SUPP002 run on
-Rust so far; `coverage.rules_not_applicable.rust` lists the rest.
+is excluded either way. `coverage.rules_not_applicable.rust` lists the rules that do not run
+on Rust yet.
 
 **C# is opt-in (G1).** The default `include` does not list `**/*.cs`, so upgrading never
 starts analyzing a project's C# files on its own: only numbers, complexity, suppression
@@ -822,6 +822,7 @@ type002_severity = "review"           # TYPE002's severity (C#: a .csproj with N
 [tool.shockharness.rules.sleep]       # SLEEP001, review
 python_sleep_apis = ["time.sleep", "asyncio.sleep", "trio.sleep", "anyio.sleep"]
 csharp_sleep_apis = ["Thread.Sleep", "Task.Delay", "OS.DelayMsec", "OS.DelayUsec", "AwaitMillis"]
+rust_sleep_apis = ["std.thread.sleep", "tokio.time.sleep", "async_std.task.sleep"]
 
 [tool.shockharness.rules.retry]       # RETRY001
 retry_decorators = ["tenacity.retry", "retrying.retry", "backoff.on_exception", "backoff.on_predicate"]

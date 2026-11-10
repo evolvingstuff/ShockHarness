@@ -1186,12 +1186,45 @@ cached per file, and a checker configured elsewhere is not part of that file's k
 **Measured:** MetaList configures `[tool.mypy]` (since the backlog's measurement) and gets
 no finding. ShockHarness itself gets one: 2,226 of 2,226 functions annotated, no checker.
 
-### Rust (R1)
+### Rust (R1, R2)
 
-Spec 21.1 decision 57, milestone R1 of [proposal-rust.md](proposal-rust.md). Opt-in
-(`**/*.rs`). MAGIC001, CPLX001-CPLX004, CPLX006, SUPP001 and SUPP002 run on Rust; every other
-rule is listed under `coverage.rules_not_applicable.rust`. Syntax only: no `rustc`, no
-`cargo`, no macro expansion.
+Spec 21.1 decisions 57 and 58, milestones R1 and R2 of [proposal-rust.md](proposal-rust.md).
+Opt-in (`**/*.rs`). MAGIC001-MAGIC005, CPLX001-CPLX004, CPLX006, SUPP001, SUPP002, EXC001,
+EXC002, DEF002, DEF004-DEF006, STUB001, STUB003, BOOL001, PROCESS001 and SLEEP001 run on Rust;
+every other rule is listed under `coverage.rules_not_applicable.rust`. Syntax only: no
+`rustc`, no `cargo`, no macro expansion.
+
+* **Silenced errors (EXC001, EXC002, DEF005).** `std::panic::catch_unwind` is the one real
+  catch: EXC001 reports it as a broad catch of `panic`, unless a boundary with
+  `language = "rust"` and `exception = "panic"` approves it. EXC002 reports `let _ = call();`
+  and a statement `call().ok();` (the forms `unused_must_use` stops seeing), and
+  `Err(_)`/`Err(e)` arms and `if let Err(e)` whose body is empty, only logs, skips with
+  `continue` or `break`, or returns a different error without the original. DEF005 reports
+  those that give back a literal (`Err(_) => 0`, `return Ok(None)`) and
+  `.unwrap_or_else(|e| 0)`. An arm that re-raises, wraps the error, panics, or matches one
+  error (`Err(Kind::Missing)`, a guard) is not reported.
+* **Defaults (DEF002, DEF004, DEF006).** A map or slice read with a fallback
+  (`m.get(k).unwrap_or(&d)`) and `m.entry(k).or_insert(v)` are DEF002. `unwrap_or`,
+  `unwrap_or_default`, `unwrap_or_else(|| v)`, `map_or` and `map_or_else` on anything else are
+  DEF004, at approximate confidence: without types the receiver may be an `Option` or a
+  `Result`. `env::var("X")` with any of those is DEF006, and its `.ok()` alone is DEF006 at
+  review. DEF001 and DEF003 have no Rust form.
+* **Placeholders and always-yes checks.** STUB001: `todo!()`, `unimplemented!()`. STUB003: a
+  function named as a check whose whole body is `true`. A trait's provided method is a hook
+  default while something implements the trait; a method of `impl Trait for T` is not read,
+  since it answers the trait's question for that type.
+* **BOOL001.** A `true`/`false` among more than one argument, except `map_or` and the atomic
+  operations (`store`, `swap`, `fetch_or`, ...), whose Boolean is the value handled.
+* **PROCESS001.** `Command::new(...)` through its chain: a shell with `-c` and an argument
+  built by `format!` or `+`; a `status()`, `output()` or `spawn()` whose result is dropped.
+  `rules.processes.rust_process_apis`.
+* **SLEEP001.** `rules.sleep.rust_sleep_apis`: `std::thread::sleep`, `tokio::time::sleep`,
+  `async_std::task::sleep`, resolved through the file's `use` declarations. A
+  `Duration::ZERO` or a zero `from_secs`-style duration is a yield.
+* **MAGIC002-MAGIC005.** A macro's string and `.expect("...")` are messages. Strings in
+  attributes and opaque macros are not read. MAGIC003 uses `rules.sentinels.rust_index_callees`.
+  MAGIC005: `"  ".len()`, `"30".parse()`, `i32::from_str("30")`, and numbers in a literal given
+  to `serde_json::from_str`.
 
 * **MAGIC001.** A `const` or `static` at any depth (a `const` in a function included) and an
   explicit enum value are named definitions, every literal in them; so are their types.
@@ -1208,8 +1241,18 @@ rule is listed under `coverage.rules_not_applicable.rust`. Syntax only: no `rust
 * **Tests in the file.** `#[cfg(test)]` and `#[test]` items are test regions
   (docs/configuration.md, File roles).
 
+**`unwrap` and `expect`, measured (R2): no rule.** In production code outside test regions
+ripgrep has 103 (2.1 per thousand lines), fd 14 (2.5), mini-redis 9 (2.4). In a sample of 16
+`.unwrap()` lines, read without their surrounding code, most state an invariant
+(`.lock().unwrap()`, `writeln!` to a string, an `Option` just set). Clippy's `unwrap_used`
+already reports them for a project that wants it.
+
 **Measured** on ripgrep (178cc02), fd (24d90b2) and mini-redis (3d93b42): 155 files, 69,062
-lines, 0 parse failures. 15% of the source is inside macro invocations; expanding the
+lines, 0 parse failures. With `roles = ["test"]` disabling MAGIC001 only: EXC002 26 (16
+discards, 5 empty handlers, 4 logging-only, 1 replaced), DEF002 13, DEF004 90, DEF005 12, DEF006
+4, BOOL001 8, MAGIC002 5, SLEEP001 2, STUB001 2 (mini-redis's own `unimplemented!()`), STUB003,
+EXC001, PROCESS001, MAGIC003, MAGIC004 and MAGIC005 none. STUB003 reported 69 before trait
+impls were left out, all ripgrep's `is_switch`. 15% of the source is inside macro invocations; expanding the
 standard macros (3,135 of 3,149 sites; the 14 others are `tracing`'s field syntax) leaves
 8.4% opaque, 6% of it ripgrep's own `rgtest!`. MAGIC001 reports 981 numbers, and 152 once
 `roles = ["test"]` disables it, so 829 are in test code; read in a sample of 24 the 152 are

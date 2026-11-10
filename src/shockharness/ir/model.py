@@ -92,6 +92,10 @@ CATCH_PROMISE = "promise.catch"  # JavaScript ``promise.catch(handler)``
 CATCH_PROMISE_THEN = "promise.then"  # JavaScript ``promise.then(onFulfilled, onRejected)``
 CATCH_MANAGER = "context manager"  # Python ``with suppress(T):`` / a configured capture manager
 CATCH_CSHARP = "catch (C#)"  # C# ``catch`` clause of ``try`` (G2)
+CATCH_RUST_PANIC = "catch_unwind"  # Rust ``std::panic::catch_unwind`` (R2)
+CATCH_RUST_ERR = "Err handler"  # Rust ``Err(e) => ...`` / ``if let Err(e) = x``
+CATCH_RUST_DISCARD = "discarded result"  # Rust ``let _ = call();`` / ``call().ok();``
+CATCH_RUST_FALLBACK = "unwrap_or_else"  # Rust ``.unwrap_or_else(|e| ...)``
 
 # Handler body classifications.
 BODY_EMPTY = "empty"  # ``pass`` / ``...`` / ``{}``: the failure vanishes

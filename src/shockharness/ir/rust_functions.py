@@ -95,6 +95,7 @@ PATH_SEPARATOR = "::"
 DOT = "."
 WILDCARD = "_"
 AND = "&&"
+CLOSURE_PUNCTUATION = frozenset({"|", ",", *COMMENTS})
 BOOLEAN_OPERATORS = frozenset({AND, "||"})
 SKIPPED = frozenset(
     {
@@ -173,6 +174,22 @@ def _impl_name(node: Node) -> str:
     if trait is None:
         return name
     return f"{name}{DOT}{_trait_name(trait)}"
+
+
+def impl_owner(node: Node) -> tuple[str, tuple[str, ...]]:
+    """(the name a method's owner goes by, the traits it implements) of an ``impl`` or a
+    trait: ``Store``, ``Store.Display`` with the base ``Display``, or the trait's own name."""
+    if node.type == Kind.TRAIT_ITEM:
+        return _own_name(node), ()
+    target = node.child_by_field_name(Field.TYPE)
+    name = ANONYMOUS_SCOPE
+    if target is not None:
+        name = _last_segment(_base_type(target))
+    trait = node.child_by_field_name(Field.TRAIT)
+    if trait is None:
+        return name, ()
+    base = _last_segment(_base_type(trait))
+    return f"{name}{DOT}{base}", (base,)
 
 
 def _closure_name(node: Node) -> str:
@@ -630,6 +647,13 @@ def _pattern_names_of_parameters(parameters: Node) -> set[str]:
     return names
 
 
+def closure_parameters(parameters: Node | None) -> list[Node]:
+    """A closure's parameters, ``|_|`` included (the grammar leaves ``_`` unnamed)."""
+    if parameters is None:
+        return []
+    return [c for c in parameters.children if c.type not in CLOSURE_PUNCTUATION]
+
+
 def _is_async(node: Node) -> bool:
     return any(
         modifier.type == ASYNC
@@ -647,7 +671,7 @@ def _parameter_count(node: Node) -> int:
     if parameters is None:
         return 0
     if node.type == Kind.CLOSURE_EXPRESSION:
-        return len(_members(parameters))
+        return len(closure_parameters(parameters))
     return sum(1 for c in parameters.named_children if c.type in (PARAMETER, SELF_PARAMETER))
 
 
