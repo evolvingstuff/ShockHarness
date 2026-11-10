@@ -85,7 +85,7 @@ lists policy-integrity findings first, under their own heading.
 
 ## Implemented
 
-### MAGIC001: numeric literal outside 0/1 (error, Python, JavaScript and C#)
+### MAGIC001: numeric literal outside 0/1 (error, Python, JavaScript, C# and Rust)
 
 Every numeric literal in executable code must be exactly `0` or `1`.
 
@@ -1185,6 +1185,36 @@ cached per file, and a checker configured elsewhere is not part of that file's k
 
 **Measured:** MetaList configures `[tool.mypy]` (since the backlog's measurement) and gets
 no finding. ShockHarness itself gets one: 2,226 of 2,226 functions annotated, no checker.
+
+### Rust (R1)
+
+Spec 21.1 decision 57, milestone R1 of [proposal-rust.md](proposal-rust.md). Opt-in
+(`**/*.rs`). MAGIC001, CPLX001-CPLX004, CPLX006, SUPP001 and SUPP002 run on Rust; every other
+rule is listed under `coverage.rules_not_applicable.rust`. Syntax only: no `rustc`, no
+`cargo`, no macro expansion.
+
+* **MAGIC001.** A `const` or `static` at any depth (a `const` in a function included) and an
+  explicit enum value are named definitions, every literal in them; so are their types.
+  The length in a type (`[u8; 32]`) is reported as a number in a type annotation.
+  `1_000u64`, `0xFFu8`, `0o77`, `0b1010`, `2.5f32` and `1f64` are folded to their values.
+* **Macros.** The arguments of the standard macros (`assert*!`, `debug_assert*!`, `format!`,
+  `print*!`, `eprint*!`, `write*!`, `panic!`, `todo!`, `unimplemented!`, `unreachable!`,
+  `matches!`, `dbg!`, `vec!`, the `log` macros, `anyhow!`, `bail!`, `ensure!`) are parsed as
+  expressions, and the calls in them count. Other macros are token trees: their numbers are
+  still seen, as tokens (so `-1` reads as `1`), and nothing else is.
+* **Complexity.** Functions, methods and closures are units, named by module, type and
+  trait (`cache.Store.From<u8>.from`). Each `match` arm is a case (`_` the default), `let ...
+  else` is a branch, a labelled `break` or `continue` is a jump, and `?` is not counted.
+* **Tests in the file.** `#[cfg(test)]` and `#[test]` items are test regions
+  (docs/configuration.md, File roles).
+
+**Measured** on ripgrep (178cc02), fd (24d90b2) and mini-redis (3d93b42): 155 files, 69,062
+lines, 0 parse failures. 15% of the source is inside macro invocations; expanding the
+standard macros (3,135 of 3,149 sites; the 14 others are `tracing`'s field syntax) leaves
+8.4% opaque, 6% of it ripgrep's own `rgtest!`. MAGIC001 reports 981 numbers, and 152 once
+`roles = ["test"]` disables it, so 829 are in test code; read in a sample of 24 the 152 are
+real numbers (buffer sizes, indices, `ExitCode::from(2)`). CPLX001: 19; CPLX002: 34;
+CPLX003: 4; CPLX004: 13; CPLX006: 59.
 
 ### C# in the verification, type and test rules (G4)
 

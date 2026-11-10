@@ -307,6 +307,7 @@ def _extract_facts(
         shapes=shapes,
         stubs=stubs,
         godot=(),  # Godot names are C#'s (G4)
+        test_regions=(),
         parse_failure=None,
     )
 

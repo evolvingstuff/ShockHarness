@@ -48,7 +48,11 @@ from shockharness.ir.model import (
     NumericLiteral,
     failed_facts,
 )
-from shockharness.ir.tree_sitter_common import first_error, parse_failure
+from shockharness.ir.tree_sitter_common import (
+    every_operand_accepted,
+    first_error,
+    parse_failure,
+)
 from shockharness.source import SourceText
 
 _PARSER = Parser(Language(tree_sitter_c_sharp.language()))
@@ -188,6 +192,7 @@ def extract_csharp_facts(source: SourceText, filename: str) -> ModuleFacts:
         shapes=(),
         stubs=NO_STUBS,
         godot=collect_csharp_godot(source, root),
+        test_regions=(),
         parse_failure=None,
     )
 
@@ -330,13 +335,7 @@ def _arithmetic_operands(node: Node) -> list[Node] | None:
 def _is_literal_arithmetic(value: Node) -> bool:
     """The whole expression is numeric literals, unary ``+``/``-``, parentheses and the
     binary operators of :data:`CONSTANT_OPERATORS`."""
-    stack = [value]
-    while len(stack) > 0:
-        operands = _arithmetic_operands(stack.pop())
-        if operands is None:
-            return False
-        stack.extend(operands)
-    return True
+    return every_operand_accepted(value, _arithmetic_operands)
 
 
 def _constructed_type(value: Node, declared_type: str | None) -> str | None:

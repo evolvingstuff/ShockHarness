@@ -421,6 +421,26 @@ Stated so that a clean report is never read as more than it is.
 * Declaration files (`**/*.d.ts`) are excluded by default; listing one
   explicitly analyzes it like any TypeScript file.
 
+## Rust (milestone R1)
+
+* **Opt-in and partial.** MAGIC001, CPLX001-CPLX004, CPLX006, SUPP001 and SUPP002 run on
+  `.rs` files. Every other rule has no Rust facts yet: `coverage.rules_not_applicable.rust`
+  lists them, and the text report prints a warning naming them. Rust has no module graph
+  yet, so CPLX005 does not run and Rust files are left out of the call graph.
+* **Syntax only.** No `rustc`, no `cargo`, no rust-analyzer, no macro expansion, no types.
+  `#[cfg(...)]` is read only to find test code: both sides of a `cfg` are analyzed.
+* **Macros.** Only the standard macros listed in docs/rules.md are read as expressions, and
+  by name, so a project macro of the same name is read the same way. One whose arguments do
+  not parse as expressions (`tracing::info!(target: "x", ?value)`), or one used where an
+  item goes, stays a token tree. In a token tree (every other macro, and `macro_rules!`
+  bodies) calls and control flow are invisible; numbers are seen as tokens, so `-1` reads
+  as `1`, and a number in a macro's template is reported where the template is written.
+* **Test regions** are found from attributes in the file. A `#[cfg(test)] mod helpers;`
+  declared elsewhere makes `helpers.rs` test code, which R1 cannot see without the module
+  graph: the default globs cover `tests.rs` and `tests/`, and others need a `file_roles`
+  entry. `#[cfg(any(test, feature = "x"))]` is production code, since it can be built
+  without tests. Doc tests in comments are not analyzed.
+
 ## C# (Godot .NET, milestones G1 to G4)
 
 * **Opt-in.** The default `include` does not list `**/*.cs`; a project adds it

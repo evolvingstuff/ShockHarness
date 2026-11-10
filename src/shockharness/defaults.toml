@@ -7,9 +7,10 @@ profile = "strict"
 # TypeScript (.ts, .tsx, .mts, .cts) since H-TS; declaration files (.d.ts) hold types only
 # and are excluded. C# (.cs, since G1) is opt-in while its rule coverage is partial: a
 # project adds "**/*.cs" to its own include. The Godot editor's .godot/ folder and .NET
-# build output (bin/ and obj/, which hold generated .cs) are excluded either way.
+# build output (bin/ and obj/, which hold generated .cs) are excluded either way. Rust
+# (.rs, since R1) is opt-in the same way ("**/*.rs"); Cargo's target/ is excluded either way.
 include = ["**/*.py", "**/*.js", "**/*.mjs", "**/*.cjs", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"]
-exclude = ["**/.git/**", "**/node_modules/**", "**/.venv/**", "**/venv/**", "**/dist/**", "**/build/**", "**/generated/**", "**/__pycache__/**", "**/*.d.ts", "**/.godot/**", "**/bin/**/*.cs", "**/obj/**/*.cs"]
+exclude = ["**/.git/**", "**/node_modules/**", "**/.venv/**", "**/venv/**", "**/dist/**", "**/build/**", "**/generated/**", "**/__pycache__/**", "**/*.d.ts", "**/.godot/**", "**/target/**/*.rs", "**/bin/**/*.cs", "**/obj/**/*.cs"]
 parse_errors = "fail"
 # A file that `include` matches but no adapter can parse (.pyx, .vue):
 # "fail" -> analysis failure, exit 3, like an unparseable file; "warn" -> listed under
@@ -51,6 +52,7 @@ config = [
   ".prettierrc.cjs",
   "gulpfile.js",
   "Gruntfile.js",
+  "build.rs",
 ]
 # conftest.py is config by default (config precedes test); **/conftest.py below applies
 # when the config list leaves it out.
@@ -72,6 +74,9 @@ test = [
   "**/*.spec.mts",
   "**/*Tests.cs",
   "**/*.Tests/**",
+  "**/tests/**/*.rs",
+  "**/tests.rs",
+  "**/benches/**/*.rs",
   "**/conftest.py",
 ]
 docs = ["docs/**"]
@@ -129,6 +134,7 @@ configuration_files = [
   ".prettierrc.cjs",
   "gulpfile.js",
   "Gruntfile.js",
+  "build.rs",
 ]
 
 [tool.shockharness.rules.sentinels]        # MAGIC003 (decision 30)

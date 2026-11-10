@@ -13,6 +13,7 @@ Per-file analysis                                                      (analysis
     JavaScript: tree-sitter + tree-sitter-javascript                   (ir/javascript.py, ir/javascript_catches.py, ir/javascript_defaults.py)
     TypeScript: tree-sitter + tree-sitter-typescript (.tsx: its TSX grammar), read by the JavaScript extractors
     C# (G1): tree-sitter + tree-sitter-c-sharp; literals, definitions, units  (ir/csharp.py, ir/csharp_functions.py)
+    Rust (R1): tree-sitter + tree-sitter-rust; standard macros read as calls, test regions  (ir/rust.py, ir/rust_macros.py, ir/rust_regions.py)
     |
 Rules over facts -> Findings                                           (rules/magic_numbers.py, rules/exceptions.py, rules/defaults.py)
 Per-unit metrics over the control tree -> CPLX001-CPLX004, CPLX006     (complexity/{cyclomatic,cognitive,nesting,npath,size,metrics}.py, rules/complexity.py)

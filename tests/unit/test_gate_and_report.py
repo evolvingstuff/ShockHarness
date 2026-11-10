@@ -250,7 +250,7 @@ def test_analyze_source_rejects_unknown_language(strict_config: EffectiveConfig)
     import pytest
 
     with pytest.raises(UsageError, match="unsupported language"):
-        analyze_source("x = 1", "rust", strict_config)
+        analyze_source("x = 1", "cobol", strict_config)
     result = analyze_source("x = 2", "python", strict_config)
     assert result.path == "<source>"
     assert len(result.findings) == 1

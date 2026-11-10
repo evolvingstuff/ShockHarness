@@ -345,5 +345,6 @@ def extract_python_facts(source: SourceText, filename: str) -> ModuleFacts:
         shapes=collect_python_shapes(source, parsed, filename),
         stubs=collect_python_stubs(source, parsed),
         godot=(),  # Godot names are C#'s (G4)
+        test_regions=(),
         parse_failure=None,
     )

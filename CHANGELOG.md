@@ -5,6 +5,14 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
 
 ## [Unreleased]
 
+### Added
+- **Rust, opt-in (milestone R1, spec 21.1 decision 57).** `.rs` files are parsed with
+  `tree-sitter-rust` 0.24.2, a new runtime dependency, when a project adds `**/*.rs` to
+  `include`. MAGIC001, CPLX001-CPLX004, CPLX006, SUPP001 and SUPP002 run on them; the report
+  lists the others as not applicable. The arguments of the standard macros are read as
+  expressions. `#[cfg(test)]` and `#[test]` items are **test regions**: a rule that does not
+  apply to the test role is not applied inside them. Cache schema "39".
+
 ## [0.32.0] - 2026-10-27
 
 The finish-time gate for Claude Code, and two lines of skill guidance.

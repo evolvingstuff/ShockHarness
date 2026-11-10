@@ -133,6 +133,7 @@ SUPPORTED_EXTENSIONS: Mapping[str, str] = {
     ".mts": registry.TYPESCRIPT,
     ".cts": registry.TYPESCRIPT,
     ".cs": registry.CSHARP,
+    ".rs": registry.RUST,
 }
 
 

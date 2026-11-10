@@ -68,7 +68,15 @@ from shockharness.ir.model import (
     ParseFailure,
 )
 from shockharness.ir.python import extract_python_facts
-from shockharness.roles import FILE_ROLES_KEY, ROLE_CONFIG, ROLE_TEST, FileRole, role_classifier
+from shockharness.ir.rust import extract_rust_facts
+from shockharness.roles import (
+    FILE_ROLES_KEY,
+    ROLE_CONFIG,
+    ROLE_PRODUCTION,
+    ROLE_TEST,
+    FileRole,
+    role_classifier,
+)
 from shockharness.rules import registry
 from shockharness.rules.api_catalog import (
     CATALOG_RULES,
@@ -240,6 +248,7 @@ class PendingFile:
     facts: ModuleFacts | None
     units: tuple[UnitMetrics, ...]
     findings: tuple[Finding, ...]
+    test_exempt: tuple[str, ...]  # rules that do not apply inside the file's test regions
 
     @property
     def failed(self) -> bool:
@@ -531,6 +540,8 @@ def _extract(language: str, source: SourceText, filename: str) -> ModuleFacts:
         return extract_typescript_facts(source, filename)
     if language == registry.CSHARP:
         return extract_csharp_facts(source, filename)
+    if language == registry.RUST:
+        return extract_rust_facts(source, filename)
     raise ValueError(f"no parser adapter for language {language!r}")
 
 
@@ -561,6 +572,7 @@ def _failed(
         facts=None,
         units=(),
         findings=(),
+        test_exempt=(),
     )
 
 
@@ -604,6 +616,59 @@ def _magic_rules(
         applied.append(magic005)
         findings.extend(run_magic005(facts, source, settings, relative_path))
     return applied, findings
+
+
+def _unit_rules(
+    units: tuple[UnitMetrics, ...],
+    source: SourceText,
+    config: EffectiveConfig,
+    relative_path: str,
+    disabled_ids: set[str],
+) -> tuple[list[str], list[Finding]]:
+    """CPLX001-CPLX004 and CPLX006: applied IDs and findings. CPLX005 finds in the
+    cross-file phase, and is only recorded as applied here."""
+    complexity = config.section(COMPLEXITY_SECTION)
+    applied: list[str] = []
+    findings: list[Finding] = []
+    if complexity["enabled"] is not True:
+        return applied, findings
+    active = frozenset(rule.rule_id for rule in UNIT_RULES if rule.rule_id not in disabled_ids)
+    if len(active) > 0:
+        applied.extend(sorted(active))
+        findings.extend(run_unit_rules(units, source, complexity, relative_path, active))
+    if registry.CPLX005.rule_id not in disabled_ids:
+        applied.append(registry.CPLX005.rule_id)
+    return applied, findings
+
+
+def _test_exempt(
+    facts: ModuleFacts, relative_path: str, role: FileRole, config: EffectiveConfig
+) -> tuple[str, ...]:
+    """The rules that apply to this production file but not to test code, which are not
+    applied inside its test regions (Rust's ``#[cfg(test)]``; spec 21.1 decision 57)."""
+    if role.role != ROLE_PRODUCTION or len(facts.test_regions) == 0:
+        return ()
+    test_role = FileRole(ROLE_TEST, None)
+    here = {d.rule_id for d in _disabled_rules(relative_path, role, config)}
+    in_tests = {d.rule_id for d in _disabled_rules(relative_path, test_role, config)}
+    scoped = {
+        r.rule_id for r in registry.implemented_rules() if not _in_scope(r, test_role, config)
+    }
+    return tuple(sorted((in_tests - here) | scoped))
+
+
+def _outside_test_regions(pending: PendingFile, findings: list[Finding]) -> list[Finding]:
+    """``findings`` without those of a rule that does not apply where they are."""
+    if len(pending.test_exempt) == 0:
+        return findings
+    assert pending.facts is not None, "only a parsed file has test regions"
+    regions = pending.facts.test_regions
+    return [
+        f
+        for f in findings
+        if f.rule_id not in pending.test_exempt
+        or not any(r.line <= f.span.line <= r.end_line for r in regions)
+    ]
 
 
 def prepare_text(
@@ -667,19 +732,10 @@ def prepare_text(
     applied.extend(policy_applied)
     findings.extend(policy_findings)
 
-    complexity = config.section(COMPLEXITY_SECTION)
     units = _units(relative_path, facts, config, applied)
-    if complexity["enabled"] is True:
-        active_unit_rules = frozenset(
-            rule.rule_id for rule in UNIT_RULES if rule.rule_id not in disabled_ids
-        )
-        if len(active_unit_rules) > 0:
-            applied.extend(sorted(active_unit_rules))
-            findings.extend(
-                run_unit_rules(units, source, complexity, relative_path, active_unit_rules)
-            )
-        if registry.CPLX005.rule_id not in disabled_ids:
-            applied.append(registry.CPLX005.rule_id)
+    unit_applied, unit_findings = _unit_rules(units, source, config, relative_path, disabled_ids)
+    applied.extend(unit_applied)
+    findings.extend(unit_findings)
 
     return PendingFile(
         path=relative_path,
@@ -697,6 +753,7 @@ def prepare_text(
         facts=facts,
         units=units,
         findings=tuple(findings),
+        test_exempt=_test_exempt(facts, relative_path, role, config),
     )
 
 
@@ -835,7 +892,7 @@ def finish(pending: PendingFile, extra: Sequence[Finding], refusal: str | None) 
         applied.append(registry.SUPP002.rule_id)
     findings = apply_suppressions(
         pending.path,
-        [*pending.findings, *extra],
+        _outside_test_regions(pending, [*pending.findings, *extra]),
         pending.facts.comments,
         pending.source,
         refusal,
@@ -883,7 +940,10 @@ def _module_inputs(pendings: Sequence[PendingFile]) -> list[ModuleInput]:
             receivers=pending.facts.receivers,
         )
         for pending in pendings
-        if not pending.failed and pending.facts is not None and pending.source is not None
+        if not pending.failed
+        and pending.facts is not None
+        and pending.source is not None
+        and pending.language != registry.RUST  # no module graph for Rust until R3
     ]
 
 

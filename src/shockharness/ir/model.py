@@ -1513,6 +1513,7 @@ class ModuleFacts:
     shapes: tuple[FunctionShape, ...]
     stubs: StubFacts
     godot: tuple["GodotNameUse", ...]
+    test_regions: tuple[Span, ...]  # Rust: test code inside the file (R1)
     parse_failure: ParseFailure | None
 
 
@@ -1545,5 +1546,6 @@ def failed_facts(language: str, parser: str, failure: ParseFailure) -> ModuleFac
         shapes=(),
         stubs=NO_STUBS,
         godot=(),
+        test_regions=(),
         parse_failure=failure,
     )

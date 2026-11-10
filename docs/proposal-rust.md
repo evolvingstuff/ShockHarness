@@ -1,7 +1,7 @@
 # Rust as a fifth language
 
-Status: **proposed (2026-10-31), waiting for Tom's answers to the questions at the end.**
-Nothing has been built and no package has been added.
+Status: **accepted (Tom, 2026-11-10: every recommendation; question 7, which project, left
+open); R1 built (decision 57).** R2 to R4 are not started.
 
 ## Recommendation in one paragraph
 

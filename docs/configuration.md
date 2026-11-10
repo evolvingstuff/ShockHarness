@@ -163,7 +163,7 @@ include = ["**/*.py", "**/*.js", "**/*.mjs", "**/*.cjs",
 exclude = ["**/.git/**", "**/node_modules/**", "**/.venv/**", "**/venv/**",
            "**/dist/**", "**/build/**", "**/generated/**", "**/__pycache__/**",
            "**/*.d.ts",                 # declaration files hold types only
-           "**/.godot/**", "**/bin/**/*.cs", "**/obj/**/*.cs"]   # Godot editor and .NET build output
+           "**/.godot/**", "**/target/**/*.rs", "**/bin/**/*.cs", "**/obj/**/*.cs"]   # Godot editor, Cargo and .NET build output
 parse_errors = "fail"                   # "fail" -> exit 3 on any unparseable file; "warn" -> reported, gate unaffected
 unsupported_sources = "warn"            # an included file no adapter parses (.pyx, .vue): "fail" -> exit 3, "warn" -> listed, "ignore" -> counted only ("ignore" in minimal)
 follow_symlinks = false                 # never leave the root through a link unless asked
@@ -279,6 +279,10 @@ exception = "System.IO.IOException"
 reason = "Save files live on the player's disk"
 ```
 
+**Rust is opt-in (R1).** Add `**/*.rs` to `include`, as for C# below. Cargo's `target/`
+is excluded either way. Only MAGIC001, CPLX001-CPLX004, CPLX006, SUPP001 and SUPP002 run on
+Rust so far; `coverage.rules_not_applicable.rust` lists the rest.
+
 **C# is opt-in (G1).** The default `include` does not list `**/*.cs`, so upgrading never
 starts analyzing a project's C# files on its own: only numbers, complexity, suppression
 comments, exceptions and defaults run on C# so far (`coverage.rules_not_applicable.csharp`
@@ -310,10 +314,18 @@ the other roles keep theirs.
 |---|---|
 | `generated` | `**/generated/**`, `**/*_pb2.py`, `**/*.min.js`, `**/*.g.cs`, `**/*.Designer.cs` |
 | `vendor` | `**/vendor/**`, `**/third_party/**` |
-| `config` | `conftest.py`, `setup.py`, `*.config.js`, `*.config.mjs`, `*.config.cjs`, `*.conf.js`, `*.conf.cjs`, `.eslintrc.js`, `.eslintrc.cjs`, `.prettierrc.js`, `.prettierrc.cjs`, `gulpfile.js`, `Gruntfile.js` |
-| `test` | `tests/**`, `test/**`, `**/__tests__/**`, `**/test_*.py`, `**/*_test.py`, `**/*.test.js`, `**/*.spec.js`, `**/*.test.mjs`, `**/*.spec.mjs`, `**/*Tests.cs`, `**/*.Tests/**`, `**/conftest.py` |
+| `config` | `conftest.py`, `setup.py`, `*.config.js`, `*.config.mjs`, `*.config.cjs`, `*.conf.js`, `*.conf.cjs`, `.eslintrc.js`, `.eslintrc.cjs`, `.prettierrc.js`, `.prettierrc.cjs`, `gulpfile.js`, `Gruntfile.js`, `build.rs` |
+| `test` | `tests/**`, `test/**`, `**/__tests__/**`, `**/test_*.py`, `**/*_test.py`, `**/*.test.js`, `**/*.spec.js`, `**/*.test.mjs`, `**/*.spec.mjs`, `**/*Tests.cs`, `**/*.Tests/**`, `**/tests/**/*.rs`, `**/tests.rs`, `**/benches/**/*.rs`, `**/conftest.py` |
 | `docs` | `docs/**` |
 | `production` | everything else, `examples/` included |
+
+**Test code inside a production file (Rust, R1).** An item under `#[cfg(test)]` or
+`#[cfg(all(test, ...))]`, or with a test attribute (`#[test]`, `#[tokio::test]`,
+`#[rstest]`, ...), is a test region, and so is the file or module under an inner
+`#![cfg(test)]`. A rule that does not apply to the `test` role, because an
+`[[overrides]]` entry with `roles = ["test"]` disables it or its section's `roles` leaves
+`test` out, is not applied inside a region. A rule that applies to tests applies there as
+usual.
 
 Precedence decides overlaps: `third_party/setup.py` is `vendor`,
 `tests/conftest.py` is `config` (the config role lists `conftest.py`, and

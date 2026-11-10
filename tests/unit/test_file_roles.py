@@ -44,6 +44,7 @@ DEFAULT_GLOB_EXAMPLES: list[tuple[str, str, str]] = [
     ("config", ".prettierrc.cjs", ".prettierrc.cjs"),
     ("config", "gulpfile.js", "gulpfile.js"),
     ("config", "Gruntfile.js", "Gruntfile.js"),
+    ("config", "build.rs", "crates/core/build.rs"),
     ("test", "tests/**", "tests/unit/helpers.py"),
     ("test", "test/**", "test/run.js"),
     ("test", "**/__tests__/**", "src/ui/__tests__/button.js"),
@@ -61,6 +62,9 @@ DEFAULT_GLOB_EXAMPLES: list[tuple[str, str, str]] = [
     ("test", "**/*.spec.mts", "src/a.spec.mts"),
     ("test", "**/*Tests.cs", "src/PlayerTests.cs"),
     ("test", "**/*.Tests/**", "Game.Tests/PlayerSpec.cs"),
+    ("test", "**/tests/**/*.rs", "crates/core/tests/parse.rs"),
+    ("test", "**/tests.rs", "src/walk/tests.rs"),
+    ("test", "**/benches/**/*.rs", "crates/core/benches/speed.rs"),
     ("docs", "docs/**", "docs/conf.py"),
 ]
 

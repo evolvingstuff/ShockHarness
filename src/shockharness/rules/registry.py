@@ -21,14 +21,18 @@ JAVASCRIPT_FAMILY = frozenset({JAVASCRIPT, TYPESCRIPT})
 # G1 (spec 21.1 decision 40): C# for Godot .NET, parsed with tree-sitter-c-sharp. It is
 # not in ALL_LANGUAGES: a rule runs on C# only once its family has C# facts and lists it.
 CSHARP = "csharp"
-SUPPORTED_LANGUAGES = (*ALL_LANGUAGES, CSHARP)
+# R1 (spec 21.1 decision 57): Rust, parsed with tree-sitter-rust, on the same terms.
+RUST = "rust"
+SUPPORTED_LANGUAGES = (*ALL_LANGUAGES, CSHARP, RUST)
 # The rules that run on C#: numbers, unit complexity and suppression comments (G1);
 # exceptions, defaults, RESULT001, BOOL001 and STUB001 (G2); dead code, CPLX005 and the
 # per-file families of G3 part two.
-WITH_CSHARP = SUPPORTED_LANGUAGES
+WITH_CSHARP = (*ALL_LANGUAGES, CSHARP)
+# The rules that run on Rust: numbers, unit complexity and suppression comments (R1).
+WITH_RUST = SUPPORTED_LANGUAGES
 # Languages whose rule coverage is partial: the text report names the rules that do not
 # run on them (coverage.rules_not_applicable lists them for every language).
-PARTIAL_LANGUAGES = frozenset({CSHARP})
+PARTIAL_LANGUAGES = frozenset({CSHARP, RUST})
 
 
 @dataclass(frozen=True)
@@ -58,7 +62,7 @@ MAGIC001 = RuleSpec(
     config_section="rules.magic_numbers",
     default_severity=SEVERITY_ERROR,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary="Every numeric literal in executable code must be exactly 0, 1 or -1.",
     rationale=(
         "A bare number carries no contract: nobody can tell whether 30 is a timeout, a "
@@ -310,7 +314,7 @@ SUPP001 = RuleSpec(
     config_section=None,
     default_severity=SEVERITY_ERROR,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "A shockharness suppression comment is malformed, names an unknown rule, or lacks a reason."
     ),
@@ -343,7 +347,7 @@ SUPP002 = RuleSpec(
     config_section=None,
     default_severity=SEVERITY_WARNING,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary="A suppression comment names a rule that produced no finding on that line.",
     rationale=(
         "Stale suppressions accumulate and later hide real violations. They also suggest the "
@@ -725,7 +729,7 @@ CPLX001 = RuleSpec(
     config_section="complexity",
     default_severity=SEVERITY_WARNING,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary="A unit's cyclomatic complexity (convention cyclomatic/1) is above cyclomatic_warn.",
     rationale=(
         "Each decision point is a path a test has to cover and a reader has to follow. The "
@@ -760,7 +764,7 @@ CPLX002 = RuleSpec(
     config_section="complexity",
     default_severity=SEVERITY_WARNING,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary="A unit's cognitive complexity (convention cognitive/1) is above cognitive_warn.",
     rationale=(
         "Nesting and interrupted flow cost a reader more than a flat sequence of the same "
@@ -799,7 +803,7 @@ CPLX003 = RuleSpec(
     config_section="complexity",
     default_severity=SEVERITY_WARNING,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary="A unit's decision nesting depth (convention nesting/1) is above max_nesting_warn.",
     rationale=(
         "Deep nesting means a reader must hold every enclosing condition in mind to understand "
@@ -831,7 +835,7 @@ CPLX004 = RuleSpec(
     config_section="complexity",
     default_severity=SEVERITY_WARNING,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "A unit's NPath estimate (convention npath/1) is at or above npath_warn, or saturated "
         "at npath_cap."
@@ -931,7 +935,7 @@ CPLX006 = RuleSpec(
     config_section="complexity",
     default_severity=SEVERITY_WARNING,
     implemented=True,
-    languages=WITH_CSHARP,
+    languages=WITH_RUST,
     summary=(
         "A unit's logical line count (convention size/1) is above max_lines_warn; module "
         "bodies are exempt."

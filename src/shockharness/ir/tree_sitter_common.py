@@ -1,7 +1,7 @@
 """Helpers every tree-sitter adapter shares (JavaScript, TypeScript, C#): the node kinds
 and fields named here are spelled the same in each grammar."""
 
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 
 from tree_sitter import Node
 
@@ -98,6 +98,18 @@ def first_error(root: Node) -> Node | None:
             continue
         stack.extend(reversed(node.children))
     return None
+
+
+def every_operand_accepted(value: Node, operands: Callable[[Node], list[Node] | None]) -> bool:
+    """Whether ``operands`` accepts ``value`` and everything under it: it returns a node's
+    operands (none for a leaf), or ``None`` when the node disqualifies the expression."""
+    stack = [value]
+    while len(stack) > 0:
+        found = operands(stack.pop())
+        if found is None:
+            return False
+        stack.extend(found)
+    return True
 
 
 def count_kinds(node: Node, kinds: Collection[str]) -> int:

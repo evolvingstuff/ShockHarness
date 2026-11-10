@@ -7189,3 +7189,53 @@ scratch project: `skills: 3 out of date`, no baseline note. Adding the stop hook
 needed `--force`, because the skill files exist; the changelog says so, and docs/ideas.md
 has the row. The tag `v0.32.0` is on d046090. Published by `publish.yml` (run 40582186845,
 18 of 18 jobs). PyPI lists 0.32.0 with a wheel and an sdist.
+
+## Milestone R1: the Rust adapter — DONE (2026-11-10)
+
+Tom's go-ahead on `docs/proposal-rust.md` ("Approve, start R1"), spec 21.1 decision 57, 21.2
+row R1. `tree-sitter-rust` 0.24.2 is the fifth runtime dependency (MIT, tree-sitter
+organization, language ABI 15, loaded with tree-sitter 0.25.2 before anything was built).
+`ir/rust.py`, `rust_nodes.py`, `rust_numbers.py`, `rust_functions.py`, `rust_macros.py`,
+`rust_regions.py`. Rust is opt-in (`**/*.rs`), and `**/target/**/*.rs` is excluded.
+
+**Macros, measured first.** 15% of the corpus's bytes are inside macro invocations. The
+standard macros are rewritten byte for byte into calls before the final parse (`name!(` to
+`name_(`, `vec![a; n]` to `vec_(a, n)`), so every line and column is unchanged; an
+invocation whose arguments do not parse goes back to a token tree. 3,135 of 3,149 sites
+expand; the 14 others are all `tracing`'s `?value` field syntax. 8.4% stays opaque, 6% of it
+ripgrep's own `rgtest!`.
+
+**Role regions.** `ModuleFacts.test_regions` (cache schema "39") and
+`PendingFile.test_exempt`: `finish` drops the findings of a rule that does not apply to
+the test role when they sit inside a region of a production file, before suppressions, so
+cross-file findings will be covered too. `prepare_text` gave up its complexity block to
+`_unit_rules` to pay for the new line.
+
+Found on the way: an item-position `matches!(...)` (ripgrep defines its own) parsed as a
+statement alone but not in a `mod` body, which threw away a whole file's expansions; a
+macro where an item goes is now never rewritten. A test caught regions ending on the
+item's first line (`end.line` for `end.end_line`). Nine existing tests used `.rs` as their
+example of an unsupported extension; they use `.go` now. `_is_literal_arithmetic` was
+written out in `csharp.py` and `rust.py` (DUP001) and is now
+`tree_sitter_common.every_operand_accepted`. Rust is left out of `_module_inputs` until
+R3: the call graph has no built-in names for it and would raise.
+
+**Measured** on ripgrep (178cc02), fd (24d90b2) and mini-redis (3d93b42): 155 files, 69,062
+lines, 0 parse failures. MAGIC001 981, of which 829 are in test code: 152 once
+`roles = ["test"]` disables it (a sample of 24 read: real numbers). CPLX001 19, CPLX002 34,
+CPLX003 4, CPLX004 13, CPLX006 59. Deep nesting (3,000 parentheses and blocks, a chain of
+5,000 `&&`, 400 nested `assert!`) parses without recursion. New tests:
+`tests/unit/test_rust.py` (39).
+
+```text
+$ ruff check src tests && ruff format --check src tests
+All checks passed!
+267 files already formatted
+$ mypy
+Success: no issues found in 173 source files
+$ pytest -q -n auto
+1602 passed in 62.20s
+$ shockharness check .
+shockharness 0.32.0: 276 file(s), 276 analyzed, 0 failed; 195 finding(s), 8 suppressed
+gate: PASS (exit 0)
+```
