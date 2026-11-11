@@ -29,6 +29,12 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
   `Cargo.toml`, `clippy.toml`, `.cargo/config.toml` and crate roots. VERIFY001 and VERIFY004
   judge the inline tests of production files. New key `rules.types.report_unsafe`; new
   suppression scope `item` in reports. Cache schema "42".
+- **The `write-compliant-code` skill: a refusal comes before the first write.** Code that
+  refuses a file, database or configuration (a newer format version, another owner) reads
+  what decides it through a read-only handle before anything opens it for writing, at the
+  place every way of opening it passes. Skill wording rather than a rule (`docs/ideas.md`):
+  on the code before the fix, a rule missed two of the bug's three paths and could not tell
+  the third from a check that confirms a write.
 
 ### Fixed
 - **Rust: a fallback closure that never returns is not a default.**

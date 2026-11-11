@@ -224,6 +224,25 @@ a plain `check`; see the `refactor-complexity` skill.
        return plan.steps[0]
    ```
 
+   A refusal comes before the first write. When code refuses a file, database or
+   configuration it cannot handle (a newer format version, another owner, a wrong kind), it
+   reads what decides that through a read-only handle, before anything opens the resource
+   for writing. Setting up tables, stamping a version or writing defaults first changes the
+   very thing being refused, so a newer copy is left altered by an older program. Put the
+   check where every way of opening the resource passes. A check after a write that confirms
+   the write worked (an integrity check of a copy just made, a migration's new column) is a
+   different thing and stays where it is. No rule reports this: from the code alone, a
+   refusal after a write looks the same as such a confirmation.
+
+   ```python
+   def require_supported(path: Path) -> None:
+       """Refuse a database saved by a newer version, before anything writes to it."""
+       with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as reader:
+           version = reader.execute("PRAGMA user_version").fetchone()[0]
+       if version > SUPPORTED_VERSION:
+           raise NewerFormat(f"{path} is at version {version}; this build reads up to {SUPPORTED_VERSION}")
+   ```
+
    A clamp on a measured value is the same decision made silently. `Math.max(0, offset)`
    or `clampNumber(offset, 0, height)` on a value the code believes can never be negative
    hides the case where it is. If the value is saved and added back later, the lost part
@@ -417,6 +436,7 @@ nothing is a `SUPP002` warning.
 - [ ] Each function whose result carries a promise (non-empty, sorted, bounded, a known key set) checks it before returning and raises on violation.
 - [ ] Records are frozen and collections immutable where nothing needs to change them; functions prefer returning new values to mutating their inputs (local variables may be mutated freely), and any input they do mutate is named as such.
 - [ ] Internal invariants are asserted where they must hold; input from outside is checked with a typed error, never an assert; the entry point refuses `python -O` only when the code asserts.
+- [ ] Code that refuses a file, database or configuration (a newer version, another owner) reads what decides it through a read-only handle before anything writes to it, at the place every way of opening it passes.
 - [ ] No clamp (`max(0, x)`, `clampNumber(x, 0, n)`) stands in for a bound the code believes always holds: that bound is asserted, or made impossible where the value is chosen.
 - [ ] Text a person typed or pasted is tested for blankness through one shared check that removes zero-width characters (U+200B-U+200D, U+2060, U+FEFF), never a hand-written `strip()` / `trim()` comparison.
 - [ ] Where the repository declares property contracts, each new function on a declared pipeline states its `requires` first and its `produces`/`preserves` on return; nothing produces a property it has not established.
