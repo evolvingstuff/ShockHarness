@@ -123,7 +123,7 @@ teach agents to suppress it. Ways to narrow it fail on the pairs:
 
 What the corpus does support is the skill's wording: for each value read before a wait,
 decide whether it names what the command was asked about (keep it) or the state it is
-applied to (read it after the wait).
+applied to (read it after the wait). The `async-lifecycle` skill now says so.
 
 ## Caveats
 

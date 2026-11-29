@@ -35,6 +35,12 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
   place every way of opening it passes. Skill wording rather than a rule (`docs/ideas.md`):
   on the code before the fix, a rule missed two of the bug's three paths and could not tell
   the third from a check that confirms a write.
+- **The `async-lifecycle` skill: a value read before a wait is kept or read again.** Each
+  value read before an `await` either names what the command was asked about (the item being
+  saved, the tab a sort order was chosen on), kept on purpose, or is state the work applies to
+  (the tab shown, a list's edges), read after the wait. Skill wording rather than a rule
+  (`evals/fixes/README.md`): a prototype caught one of 14 such bugs and on a whole tree raised
+  21 findings that were all values kept on purpose.
 
 ### Fixed
 - **Rust: a fallback closure that never returns is not a default.**

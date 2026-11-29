@@ -7406,3 +7406,7 @@ On Tom's go-ahead, the corpus's largest kind was prototyped as a rule,
 - **Decision:** declined as a rule, since telling the two apart is intent, not shape.
   `evals/fixes/README.md` has the breakdown, and docs/ideas.md suggests sharper wording in
   the `async-lifecycle` skill instead.
+- **Skill line (Tom's go-ahead):** `async-lifecycle` now says, under "Writes that run
+  later", that a value read before a wait either names what the command was asked about
+  (kept) or is state the work applies to (read after the wait). It has an example and a
+  checklist line.

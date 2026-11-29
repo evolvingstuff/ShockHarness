@@ -162,6 +162,20 @@ input.onblur = () => {
 };
 ```
 
+A value read before the wait is one of two things, and the code looks the same for both.
+It may name what the command was asked about: the item being saved, the tab the user chose a
+sort order on. Keep it, since the command acts on that one whatever is shown when the wait
+ends. Or it may be the state the work applies to: the tab shown, the edges of a list, the
+text in a box. Read that after the wait, or compare it there with the value read before.
+
+```javascript
+async function refresh() {
+  await waitForRequestIdle();
+  const tabId = view.activeTabId; // read after the wait: what went first may have switched tabs
+  return await fetchList(tabId);
+}
+```
+
 ## Checklist
 
 - [ ] Every call to an async function is awaited, returned, or handed to an owner.
@@ -171,6 +185,7 @@ input.onblur = () => {
 - [ ] Tests await what they call: an unawaited coroutine in a test makes it pass without checking anything.
 - [ ] After an await that changes the page, a scroll is placed at once or re-measures its element each frame, never animated to a position measured once.
 - [ ] Code after an await, and a blur or focusout handler, checks at the write what the write depends on (still open, still current, the value differs).
+- [ ] Each value read before an await is either what the command was asked about, kept on purpose, or state the work applies to, read again after the wait.
 
 ## Setting ShockHarness up
 
