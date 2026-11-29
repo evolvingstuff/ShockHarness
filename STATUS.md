@@ -7378,3 +7378,15 @@ lines), read from a copy in the session scratchpad; the project itself was not t
 * Left as is, for Tom: `let _ = sim.frame();` is EXC002 although `frame()` returns no
   `Result` (the facts have no types; documented under R2); array lengths in types count as
   numbers in a type annotation, as Python's `Literal[8080]` does.
+
+## The fix corpus (2026-11-28)
+
+On Tom's go-ahead: rules are judged on the code before a project's fix commits and after
+them, since a proposal arrives after its bug is fixed (`evals/fixes/`). MetaList's month from
+2026-10-28, from a clone in scratch, read only: 332 code commits scanned in 40 minutes, 70
+behaviour fixes picked by hand. Before the fix the gate had a finding at the bug for one
+(c07a50a5: DEF002, suppressed with a reason that had stopped being true). ASYNC001 on
+c36dcf39 shows only when the file is analyzed alone; the whole tree trusts the app's reporting
+`unhandledrejection` listener, as designed. The largest kind, a stale value applied after
+newer state (14 of 70), is the next rule to prototype against the pairs; docs/ideas.md has it
+and the stale-suppression count.

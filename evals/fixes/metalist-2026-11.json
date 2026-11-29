@@ -1,0 +1,442 @@
+{
+  "project": "MetaList",
+  "window": "2026-10-28 to 2026-11-27",
+  "code_commits": 332,
+  "behaviour_fixes": 70,
+  "kinds": {
+    "stale": "A value read or captured earlier is applied after newer state replaced it (a late answer, an overtaken re-read, a remembered caret offset)",
+    "news": "A change compared too coarsely: a view treats its own change as news, or a reset fires on any change of a whole set",
+    "redundant-set": "A state store that refuses being set to the value it holds, set so by a caller that did not compare first: a fatal error",
+    "dependency-limit": "A limit or habit of a dependency or platform not respected (an input length, a clock's resolution, an empty piece refused, an error type not wrapped)",
+    "lifecycle": "Session, restart and process lifecycle: state kept in memory lost on restart, a job left running for good, requests after the session ended",
+    "resources": "A resource written before a refusal, shared between a copy and its original, left behind, or held unencrypted",
+    "ui-mode": "Input and UI mode: what a click, key or drop does in a given mode (editing, disconnected, a floating window)",
+    "two-copies": "One rule written twice (browser and server) and the copies disagreeing",
+    "meaning": "What imported or typed data means (tags a drop takes, a link's target, a file's date, a comment inside a scope)",
+    "silent-drop": "A limit that drops an entry without saying so",
+    "performance": "Too slow on a large vault or a slow computer",
+    "other": "A type error; small fixes inside feature commits"
+  },
+  "fixes": [
+    {
+      "commit": "0bbd84cece715421ef2bfef6912d146388a24a05",
+      "subject": "Checkpoint: a vault saved by a newer MetaList is refused before anything writes to it",
+      "kind": "resources",
+      "verdict": "not caught: no rule covers a refusal after a write (docs/ideas.md)"
+    },
+    {
+      "commit": "f368a217dfa62531e9f23f8a939b7035e25bfd0e",
+      "subject": "Checkpoint: a failed install no longer blocks later updates; each vault holds its own uploads",
+      "kind": "lifecycle",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "95acd5ec5ce9525338c98d70e6178e5407c7f1cc",
+      "subject": "Checkpoint: the list's arrows scroll after leaving edit mode however long the save takes",
+      "kind": "stale",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "61e14686ee7ac01f894357048b81cd37d1e075ca",
+      "subject": "A view is no longer told its own edit lock as news",
+      "kind": "news",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "9993e5cb8b71caef14f611b919d67a6142fe6dc7",
+      "subject": "Checkpoint: the browser and the server keep the same of every note attribute value",
+      "kind": "two-copies",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "561a5790567acec0c63076b810492e61d69fcefa",
+      "subject": "Checkpoint: a comment pasted inside a scope keeps the scope",
+      "kind": "meaning",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "8993b7ea75ea2f11b262f4fb079456e7c1f0dab8",
+      "subject": "Checkpoint: a test that the server accepts every search the browser sends, and three searches it refused",
+      "kind": "two-copies",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "55e75e257cc6628dc7927b3c30cf0c25470dc518",
+      "subject": "Checkpoint: a click on a note's bullet row no longer opens it while disconnected",
+      "kind": "ui-mode",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "c36dcf3998907eecd7b1936e842c549145eb4410",
+      "subject": "Checkpoint: tab changes are sent one at a time; Open works while another note is edited",
+      "kind": "stale",
+      "verdict": "not caught by the gate: ASYNC001 on the racing debounced save (void persistTabStateSnapshot()) appears only when the file is analyzed alone; the whole tree trusts the app's reporting unhandledrejection listener, by design. The bug was ordering, not a lost rejection"
+    },
+    {
+      "commit": "872288bbac4e50bd6423faf5610ab22316fac05f",
+      "subject": "Checkpoint: typing in a floating window no longer scrolls the page behind; 98 settle pauses gone",
+      "kind": "ui-mode",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "ff2d9e0b203bc23adce6ecac85a24a408b25a9e8",
+      "subject": "A waiting list refresh reads its tab after the wait; the file-card test follows editing in windows",
+      "kind": "stale",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "734959dadfad06ae04470d49cb42cc088a5c76a8",
+      "subject": "The window's edited note is checked as it is drawn (a type error)",
+      "kind": "other",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "1ee96bc48ce17e6e35ebe00fe44728b7bb33f368",
+      "subject": "Checkpoint: the Password Audit scores long passwords; a style starting inside bold text goes on past it",
+      "kind": "dependency-limit",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "fd5f1acce93bc25d2ca1c451119f49469f504be6",
+      "subject": "Checkpoint: a copied and pasted note gets its own identical diagram",
+      "kind": "resources",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "9f9952b61165e8d608f50ad2878b70d2fbca7021",
+      "subject": "Background work listed in another order is no change",
+      "kind": "redundant-set",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "40aea6a12b8d78d7d457bc1cb45aab8bb77164c3",
+      "subject": "Checkpoint: a note under a gallery that is opened keeps the gallery an outline",
+      "kind": "ui-mode",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "ede74d551687bd20070ad9565ac892497057c7a3",
+      "subject": "Checkpoint: an imported note's link to a note the import leaves alone leads to that note",
+      "kind": "meaning",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "4461406ed4c66590c6011042b328f085cdf0fa2b",
+      "subject": "Checkpoint: a file dropped on the page keeps the date it was last changed",
+      "kind": "meaning",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "496f82d39f2472ea481c92244a25bb9f46a820cc",
+      "subject": "Checkpoint: no folder is marked in the tree while a note is being edited",
+      "kind": "ui-mode",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "d0661548b93ae2102d7a1793b5bc4578869e9026",
+      "subject": "A fetched picture loads at once; the theme-fade suite watches until the change is applied",
+      "kind": "ui-mode",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "9b6790bbece394ec1b8ad60ac428ad846884216b",
+      "subject": "Checkpoint: bulk deletes take their notes' files with them; Back Up Now offers to trim first",
+      "kind": "resources",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "e79fdd8a71a1af556310de65c7cb95a18d5e1859",
+      "subject": "Checkpoint: no red error after a restore, and Export Report… works once the session has ended",
+      "kind": "lifecycle",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "13a29b453dd1ff5016d4ae6a1f34c9c2389fe469",
+      "subject": "A request about a tab deleted a moment ago changes nothing and is no error",
+      "kind": "stale",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "a39567ccecb02e28b52e3462d97414c59794e073",
+      "subject": "A search context never becomes a reference page",
+      "kind": "meaning",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "98247cedab896ee5f5b8cf9d4b4955472621dd8d",
+      "subject": "The server takes each view's scroll by name: a saved copy no longer changes it",
+      "kind": "stale",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "432348c74a50ed617648c1d0ffc3dfaf305993ce",
+      "subject": "A re-read of the search contexts overtaken by the page's own change is not applied",
+      "kind": "stale",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "cab42af511746fbe63f9f05d2e97fc9e28c9aefe",
+      "subject": "A redraw that shortens the text under the caret no longer crashes putting the caret back",
+      "kind": "stale",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "f90af76ad83858e9d8089163389e24576ac0dde2",
+      "subject": "Typing straight after a click in the tag bar is kept; Back Up Now can be left while it loads",
+      "kind": "stale",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "ccbe451b2f21f7568899c4911935bee153e251e7",
+      "subject": "A view's own search lock no longer makes it take the search contexts again",
+      "kind": "news",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "eadfd243cda26187cbed07bf28840e61820cc70e",
+      "subject": "Two scroll events in one tick of the clock are no longer a fatal error",
+      "kind": "redundant-set",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "a72ce98fb115fc5e342e85f64f2c8493b2ffd9c4",
+      "subject": "A search typed while the contexts are fetched from the server stands",
+      "kind": "stale",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "b8dc72f4d58edb0bd318e59a0677e84e7b81f2f2",
+      "subject": "Windows no longer spins waiting for Python's interpreter lock; background jobs give way to the AI's reading; one [[ catalog job at a time",
+      "kind": "dependency-limit",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "007a2c85f29d7000ba38904957d0b8a7552888f9",
+      "subject": "Menus and dialogs open during a live refresh again; an unused chat is not loaded twice; suites set the first password with no app running",
+      "kind": "ui-mode",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "b0c5ce9b3e45fc3e985da20ce0d445135a4f5221",
+      "subject": "Live refresh leaves focus where the user put it and runs as a command; two test races",
+      "kind": "news",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "5a89148c9949b3ba5308c27bbc3fff78e21227cf",
+      "subject": "Live refresh keeps a scroll made while it fetched; own search typing no longer refreshes the list",
+      "kind": "stale",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "74f661113a0bccc34c8c216a0bc35452d05e30e4",
+      "subject": "A refresh never draws over unsaved typing; a cancelled Mermaid download is not fatal",
+      "kind": "news",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "0048f50027ccc1ffe11fa572942cd925670d097c",
+      "subject": "Infinite scroll: no false \"blocked\" when notes change during its request; two suites fixed",
+      "kind": "stale",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "880e4313d75de82734b4f7e41afde88d479e2498",
+      "subject": "Checkpoint: the red error survives the same error twice; error reports' first build marked done",
+      "kind": "redundant-set",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "2d0363792578ba7432ca72e37d6e923d8cbbb19f",
+      "subject": "Checkpoint: a note taken over for a fold or a tick says editing ended, not moved",
+      "kind": "ui-mode",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "1b646297ad505f0352001de17007942833553c1b",
+      "subject": "Checkpoint: a click takes over a note edited elsewhere and does what was clicked",
+      "kind": "ui-mode",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "4affe90d7ab267ef3abb3ad96a8712b6d7815776",
+      "subject": "A change refused for a root edited elsewhere reloads nothing",
+      "kind": "news",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "044fee0f103878828990bee0681ea556b5d69f1c",
+      "subject": "Multi-view editing: a note moved next to the edited root shows at once; gate and type fixes",
+      "kind": "news",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "45a2f5ea480d39c1ac3a53579a5bc916f5e4119d",
+      "subject": "Checkpoint: the reference-pages browser suite, rewritten; Tab and scroll fixes it found",
+      "kind": "ui-mode",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "9fec2d5b6c3e380e6b814ca3f1100f6056bbbb39",
+      "subject": "Checkpoint: the AI chat never sends the browser an empty piece of answer",
+      "kind": "dependency-limit",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "607c2e21c196743d942596a407c646a42d6c421c",
+      "subject": "Fix Excalidraw FATAL: a save in an unmoved view no longer rewrites the kept view",
+      "kind": "redundant-set",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "637a36a8504bdb7cde8af70be09f3bf4e3991bbb",
+      "subject": "0.28.2: the browser's ResizeObserver loop note is not a fatal error",
+      "kind": "dependency-limit",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "075a48a9640175f2e8ac3504a7987ef261105b50",
+      "subject": "0.28.3: the login vault list reads names alone, checking no ports",
+      "kind": "performance",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "915a4df022e20be7fd1fc744325a4139a743e713",
+      "subject": "The updater prunes uv's cache before the restart; the passphrase evenness check skips hyphenated words' halves",
+      "kind": "lifecycle",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "b20935ec7799ed908943e58b73cb8efc6ce866ef",
+      "subject": "The red error and Export Report… on the login page; a busy snapshot never reads 0% CPU",
+      "kind": "ui-mode",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "0a0fc567a081e0c5e70261b020f6990bf31b98aa",
+      "subject": "Checkpoint: an import's file kinds open again, and the red error shows above dialogs",
+      "kind": "ui-mode",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "1e3e1589b4be95d2032fb1fea2f9e7bf4e36b3eb",
+      "subject": "Checkpoint: changes wait their turn instead of failing with 409; the edit preview never waits",
+      "kind": "stale",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "537055cd9aea4b8d0a84290bbfe033816b33e28d",
+      "subject": "Checkpoint: an import takes none of the search's tags, a drop's either",
+      "kind": "meaning",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "c44b75fcb82415fc0a18ee3fd2f18e2ad18902ed",
+      "subject": "AI summary timing works with Windows' coarse clock",
+      "kind": "dependency-limit",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "74798ec2b93649901a0f2b4d753d29977db25238",
+      "subject": "Checkpoint: under a search, a gallery's own meta tags don't narrow its pictures",
+      "kind": "meaning",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "8cf2aaf8ec44e6f817d87fcede04d40b534a27e6",
+      "subject": "A copied answer's References stays as left while link titles arrive",
+      "kind": "stale",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "ad2dd0493ecf8927e7d19bef559ada014891514f",
+      "subject": "Enter with the cursor in the search bar never adds a search context",
+      "kind": "ui-mode",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "7593e0f34482219da8a45ad0adb32b79a7089186",
+      "subject": "Dropped folders stay encrypted while waiting, and an import ends on what it brought in",
+      "kind": "resources",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "77ae370a758cf30b62c41bd42688384cb522bdf7",
+      "subject": "The import from the old MetaList is gone; the throwaway's sample notes work again",
+      "kind": "meaning",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "c07a50a53c7e1ad4839045529e51aab564cc3e57",
+      "subject": "Keep each search context's folder across server restarts",
+      "kind": "lifecycle",
+      "verdict": "caught, suppressed: DEF002 at virtual_folders.py:47 flagged the lookup that turned a folder lost in a restart into no folder; its suppression said 'its absence is NO_FOLDER'"
+    },
+    {
+      "commit": "acd11f6e8e94849cf556c62ff93e35beeba4b1ce",
+      "subject": "Name a search context narrowed to a folder by its folder, not (empty)",
+      "kind": "meaning",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "20ea37d0db31a6169e2d6d760b4512c93db81579",
+      "subject": "Fix what 0.26.0 did on a large vault: AI freezes, import watchdog, empty AI search",
+      "kind": "performance",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "b2247c04a0856fa60c1c818ea74bffadab2960f2",
+      "subject": "Restoring the open vault no longer sends the page to Session locked",
+      "kind": "lifecycle",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "04fd003ba520ef2b12c28bed1704d46d4887f261",
+      "subject": "AI chat: adding a note no longer resets the AI's history",
+      "kind": "news",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "ba01fd67fb6b33b87ea4f45f1d0db5d2552b2a68",
+      "subject": "A stream that breaks partway fails with a clear provider error",
+      "kind": "dependency-limit",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "3cb922282983dddffce7a9a8ad19c43eef6c14ea",
+      "subject": "Autosave after 10 s; keep what is typed or dictated during a save",
+      "kind": "stale",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "39cf53961e6e0972cba06617d6b9574528582d58",
+      "subject": "Markdown notes keep links and embeds; whole-UUID double-click; no doubled ]]",
+      "kind": "meaning",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "c003954b2f17d8556b106720ddd0440b544e3724",
+      "subject": "New vault wizard; no AI, report or done screen in imports; backup settings fix",
+      "kind": "other",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "b54f436fe328ec449335e7ae1a0c652bf2bdad4b",
+      "subject": "Markdown folder import, new-vault setup steps, AI tags after an import; AI rule fields keep typed rules",
+      "kind": "other",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "f3ab60559a6611cad152946ae99f37aa4f643ce7",
+      "subject": "No repeated site under a link to it; SVG site icons drawn as pictures",
+      "kind": "meaning",
+      "verdict": "not caught"
+    },
+    {
+      "commit": "d71a8c07be321f237fa2f384fe3cbc7de7aa6685",
+      "subject": "Checkpoint: a memo that refuses an entry says so, and the related-tags memo keeps its entries",
+      "kind": "silent-drop",
+      "verdict": "not caught"
+    }
+  ]
+}
