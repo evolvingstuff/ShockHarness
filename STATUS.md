@@ -7410,3 +7410,25 @@ On Tom's go-ahead, the corpus's largest kind was prototyped as a rule,
   later", that a value read before a wait either names what the command was asked about
   (kept) or is state the work applies to (read after the wait). It has an example and a
   checklist line.
+
+## Release 0.33.0 (2026-11-29)
+
+On Tom's go-ahead ("Push and release"): Rust as a fifth language, opt-in (R1 to R4 and the
+fallback-closure fix), and the `write-compliant-code` and `async-lifecycle` skill lines.
+
+- **Pins:** moved in the same 15 files.
+- **Upgrade from 0.32.0, checked in a scratch project:**
+  - `check` says `skills: 4 out of date`;
+  - a 0.32.0 baseline still matches, with the "different configuration" note, because the
+    Rust defaults change the digest;
+  - a `mock_modules` list written by an earlier `init` draws a policy-deviation note, which
+    the four Rust mocking crates silence.
+  The changelog says all three.
+- **Findings for other languages:** 0.32.0 and 0.33.0 report the same findings on
+  ShockHarness (195) and on the MetaList clone (3074).
+- **Before tagging:**
+  - the consumer upgrade check passed (2 examples, 14 steps, 0 failed);
+  - the wheel requires `tree-sitter-rust` 0.24.2 or later, below 0.25;
+  - CI was green on the release commit 635a466 (run 46294096532).
+- **Published:** the tag `v0.33.0` is on 635a466, and `publish.yml` succeeded (run
+  46294722881). PyPI lists 0.33.0 with a wheel and an sdist.
