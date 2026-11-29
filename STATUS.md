@@ -7390,3 +7390,19 @@ c36dcf39 shows only when the file is analyzed alone; the whole tree trusts the a
 `unhandledrejection` listener, as designed. The largest kind, a stale value applied after
 newer state (14 of 70), is the next rule to prototype against the pairs; docs/ideas.md has it
 and the stale-suppression count.
+
+## The stale-value rule, tried on the fix corpus (2026-11-29)
+
+On Tom's go-ahead, the corpus's largest kind was prototyped as a rule,
+`evals/fixes/stale_value.py`: in an async function, a local read from shared state before an
+`await` and used after it, with that state not read again in between.
+
+- **The 14 stale-value pairs:** one catch (ff2d9e0b, a refresh that asked for the tab it had
+  read before waiting), quiet after its fix. One near miss (13a29b45): stale before the wait,
+  and still firing after its fix, which went to the server.
+- **The other twelve:** none fires on its fix lines; nine are not this shape at all.
+- **MetaList's tree today:** 21 findings, none a bug on reading. Nearly all are the note or
+  tab a command was asked about, kept across a save on purpose.
+- **Decision:** declined as a rule, since telling the two apart is intent, not shape.
+  `evals/fixes/README.md` has the breakdown, and docs/ideas.md suggests sharper wording in
+  the `async-lifecycle` skill instead.

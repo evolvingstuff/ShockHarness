@@ -61,11 +61,8 @@ MetaList commit: the bugs that remain are the ones the rules did not see.
 ## What this says
 
 - **The largest kind is the stale value (14 of 70).** The `async-lifecycle` skill says it in
-  words ("writes that run later check what they depend on"); no rule reports it. With 14
-  before/after pairs it is the best-placed rule to prototype: a write of shared state after
-  an `await` (or in a callback) from a value read before it, with no comparison of what it
-  depends on in between. The pairs say at once whether such a rule finds them and goes quiet
-  after the fix.
+  words ("writes that run later check what they depend on"); no rule reports it. A rule for
+  it was prototyped against the 14 pairs and declined: see below.
 - **A suppression can go stale.** The one catch was suppressed with a reason that stopped
   being true. A fix that touches a suppressed line is evidence about the suppression; across
   the corpus that can be counted per rule.
@@ -75,6 +72,58 @@ MetaList commit: the bugs that remain are the ones the rules did not see.
 - **Most kinds are about meaning** (UI modes, data semantics, what counts as a change), which
   static rules do not see; tests that write each mode's expected behaviour down are their
   remedy.
+
+## A rule tried on the pairs: the stale value (2026-11-29)
+
+`stale_value.py` is the prototype: in an async function, a local set from shared state (a
+member of `this` or of a module-level name, or a getter call on one) before an `await`, and
+used after the wait as an argument, an assigned or returned value, with that state not read
+again in between. A comparison or a condition is a check, not a use. `pairs` runs it on the
+14 stale-value fixes; `files` on a tree.
+
+**Before and after the 14 fixes:**
+
+- **One catch: ff2d9e0b.** `requestTabId = ModeContext.activeTabId` was read before
+  `await waitForViewRequestIdle()` and used for the request after it: the refresh asked for
+  the old tab. The fix moved the read after the wait, and the finding goes away.
+- **One near miss: 13a29b45** (a request about a tab another view had just deleted). The
+  prototype fires in the six functions the fix changed, but the tab id was already stale
+  before the wait: this view had not yet heard of the delete. The fix makes the server answer
+  "no change" and the page check the answer, so all six still fire after the fix.
+- **The other twelve have no finding on their fix lines.** Three more have this shape in
+  principle, and a local rule cannot see it in any of them:
+  - 0048f500 compares band edges measured before the wait with edges re-read after it,
+    while the change that went stale was elsewhere (the notes);
+  - 3cb92228's saved content comes from a helper, not a member read;
+  - 5a89148c's capture is passed into the awaited call and goes stale inside it.
+- **The rest are not about a value read before a wait:**
+  - answers taken out of order (c36dcf39, 432348c7, a72ce98f);
+  - the server's protocol between views (98247ced, 1e3e1589);
+  - page state lost in a redraw (cab42af5, 8cf2aaf8);
+  - a command dropped while another ran (95acd5ec);
+  - work that went on after its dialog closed (f90af76a).
+
+**On today's tree** (MetaList at 8ed272d2, 370 JavaScript files): 21 findings, none a bug
+on reading.
+
+| Value kept across the wait | Findings | Why it is kept |
+|---|---|---|
+| The note being edited | 10 | Its id is read, the note is saved, and the command goes on with that note: its subject, deliberately kept (in one, the wait is on a branch that returns, which the prototype does not follow) |
+| The tab shown | 7 | The id is read, an edit is saved and left, and the sort order, filter or folder is asked for that tab, or a tab made from it records it as its origin: the tab the user chose it on |
+| Whether a note was being edited | 2 | Recorded as `wasEditing`, for what comes after |
+| Other | 2 | The visible neighbour an indent was asked under; a modal's state, where the wait is on a branch that returns |
+
+**Why it is declined.** The value a command is about (the note it was asked on) and the
+state the command applies to (the tab shown now) look the same in code. Telling them apart
+is the author's intent, not a shape. At about 21 deliberate keeps per catch, the rule would
+teach agents to suppress it. Ways to narrow it fail on the pairs:
+
+- requiring a write to shared state loses ff2d9e0b, where the stale id went into a request;
+- recognizing more guards does not quiet 13a29b45 after its fix.
+
+What the corpus does support is the skill's wording: for each value read before a wait,
+decide whether it names what the command was asked about (keep it) or the state it is
+applied to (read it after the wait).
 
 ## Caveats
 
