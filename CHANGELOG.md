@@ -5,6 +5,29 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-11-29
+
+Rust as a fifth language, opt-in, and two lines of skill guidance.
+
+**Upgrading from 0.32.0.** One new dependency, `tree-sitter-rust` 0.24.2 (MIT), installed
+with ShockHarness. No analysis change outside Rust was found: on
+ShockHarness itself and on a 370-file JavaScript and Python application, 0.32.0 and 0.33.0
+report the same findings.
+* **Rust does nothing until a project asks for it.** Add `"**/*.rs"` to `include`;
+  `docs/configuration.md` has the new keys.
+* **Baselines.** The bundled defaults gained the Rust keys, so the configuration digest
+  changes: a baseline recorded under 0.32.0 still applies, with the "created under a
+  different configuration" note until it is recreated.
+* **A `mock_modules` list written by an earlier `init`** now draws a policy-deviation note,
+  because the defaults gained Rust's mocking crates (`mockall`, `mockito`, `wiremock`,
+  `httpmock`). The note matters only for Rust code; add the four names to the list to
+  silence it.
+* **Cache.** The cache schema is 43: the first run rebuilds it.
+* **Skills.** Four skills changed (`async-lifecycle` and `write-compliant-code` gained
+  guidance; the version pin in `adopt-shockharness` and `pre-commit-review`), so `check`
+  says `skills: 4 out of date`. Run `shockharness skills update --agent claude` (or
+  `codex`) and commit the result.
+
 ### Added
 - **Rust, opt-in (milestone R1, spec 21.1 decision 57).** `.rs` files are parsed with
   `tree-sitter-rust` 0.24.2, a new runtime dependency, when a project adds `**/*.rs` to
