@@ -5,6 +5,26 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-02
+
+One new Python rule, PROCESS002: a program that starts itself again from `sys.executable`
+and `sys.argv`, which fails when it is installed as a command on Windows.
+
+**Upgrading from 0.33.0.** No new dependency. On ShockHarness itself and on a 370-file
+JavaScript and Python application, 0.33.0 and 0.34.0 report the same findings.
+* **PROCESS002 is on by default** for production Python files, at `warning`, so it never
+  fails the gate. A project whose program restarts itself or starts a reloader child with
+  `[sys.executable, *sys.argv]` sees one finding per call.
+* **Baselines.** The bundled defaults gained `rules.processes.python_relaunch_apis`, so the
+  configuration digest changes: a baseline recorded under 0.33.0 still applies, with the
+  "created under a different configuration" note until it is recreated. A `processes`
+  section written by an earlier `init` needs no change: the new key comes from the defaults.
+* **Cache.** The cache schema is 44: the first run rebuilds it.
+* **Skills.** Four skills changed (`fix-violations` and `write-compliant-code` gained a
+  PROCESS002 row; the version pin in `adopt-shockharness` and `pre-commit-review`), so
+  `check` says `skills: 4 out of date`. Run `shockharness skills update --agent claude` (or
+  `codex`) and commit the result.
+
 ### Added
 - **PROCESS002: the program started again from `sys.executable` and `sys.argv` (spec 21.1
   decision 61; Python; warning).** A program that runs itself again (a server restarting in
