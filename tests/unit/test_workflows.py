@@ -43,6 +43,10 @@ def test_ci_workflow_uses_check_and_is_callable() -> None:
         assert python in text
     for os_name in ("ubuntu-latest", "macos-latest", "windows-latest"):
         assert os_name in text
+    # macOS runs as its own job, two at a time, with the same steps as the others.
+    assert "runs-on: macos-latest" in text and "max-parallel: 2" in text
+    assert text.count('run: pytest -q -n auto -m "not serial"') == 2
+    assert text.count("shockharness check src tests scripts evals --format text") == 2
 
 
 def test_publish_workflow_is_tag_triggered_trusted_publishing() -> None:

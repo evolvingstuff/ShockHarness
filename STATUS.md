@@ -7480,3 +7480,18 @@ decision 61. Facts in `ir/python_relaunch.py` (cache schema "44"); the rule in
   (`-m serial`); `shockharness check .`; the gate against `shockharness-policy-accepted`
   (PASS, 0 complexity regressions); the self-diff against HEAD~1 (PASS).
 
+## CI: macOS two at a time (2026-12-02)
+
+On Tom's go-ahead ("Limit macOS jobs"). Since 2026-11-30, in every run, one or two of the four
+macOS jobs started together never got a GitHub runner (no runner name, no steps) and were
+cancelled 15 minutes after being queued: CI runs 46486223853 and 46948012204, and the publish
+runs for v0.34.0, 46952156499 and 46966077346 (the second after the tag was re-pushed), which
+skipped the build and the upload. Every job that did run passed, and each macOS Python passed
+in at least one run. Nothing in the workflows had changed.
+
+- `.github/workflows/ci.yml`: macOS is its own job, `test-macos`, with the same steps and
+  `max-parallel: 2`; Linux and Windows stay in `test`. The publish workflow calls this
+  workflow, so a release gets the same limit.
+- `tests/unit/test_workflows.py` checks the job, the limit and that both jobs run the tests
+  and the self-check.
+
