@@ -7432,3 +7432,21 @@ fallback-closure fix), and the `write-compliant-code` and `async-lifecycle` skil
   - CI was green on the release commit 635a466 (run 46294096532).
 - **Published:** the tag `v0.33.0` is on 635a466, and `publish.yml` succeeded (run
   46294722881). PyPI lists 0.33.0 with a wheel and an sdist.
+
+## The re-run-with-`sys.argv` proposal, measured (2026-12-01)
+
+On Tom's go-ahead ("Measure it"), MetaList's proposal (a program starting itself again with
+`sys.executable` and `sys.argv`, which fails when installed on Windows) was measured with a
+scratch `ast` scan, read-only. The details are in its `docs/ideas.md` row.
+
+- **MetaList:** 1 finding before the fix f59c05f2, the bug itself; 0 after it and today
+  (382881d3).
+- **Installed packages** (34,700 files): 2, both in tornado's auto-reloader, the same defect
+  in principle.
+- **Standard library** (1,868 files), the projects' own code (25,444 files) and ShockHarness:
+  0.
+- **Exemptions:** "branches on the platform" would silence tornado for an unrelated check; a
+  test of `sys.argv[0]` itself is the one that fits.
+- **The quoting finding** (`os.exec*` with no platform branch): its 4 hits in installed
+  packages are all Unix- or macOS-only programs; not recommended.
+- Nothing is built; a Python rule at warning severity waits for Tom's go-ahead.
