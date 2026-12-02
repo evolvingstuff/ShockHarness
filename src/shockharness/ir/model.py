@@ -889,6 +889,19 @@ class ProcessCall:
 
 
 @dataclass(frozen=True)
+class RelaunchCall:
+    """Python: a process started with ``sys.executable`` and the program's own
+    ``sys.argv[0]`` (the program running itself again; PROCESS002), directly or through a
+    local the function builds. ``argv_checked`` when the function tests whether a path built
+    from ``sys.argv`` is a file."""
+
+    callee: str
+    text: str
+    argv_checked: bool
+    span: Span
+
+
+@dataclass(frozen=True)
 class SleepCall:
     """``time.sleep`` / ``asyncio.sleep`` (any callee whose last segment is ``sleep``), or
     a JavaScript ``new Promise((r) => setTimeout(r, ...))``. ``in_loop`` when inside a
@@ -983,6 +996,7 @@ class CatalogFacts:
     constant_predicates: tuple[ConstantPredicate, ...]
     classes: tuple[ClassDecl, ...]
     open_modes: tuple[OpenMode, ...]
+    relaunches: tuple[RelaunchCall, ...]
 
 
 NO_CATALOG = CatalogFacts(
@@ -994,6 +1008,7 @@ NO_CATALOG = CatalogFacts(
     constant_predicates=(),
     classes=(),
     open_modes=(),
+    relaunches=(),
 )
 
 

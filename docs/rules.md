@@ -76,7 +76,7 @@ weakened" without a separate exit code: a gating finding of any category exits
 | Category | Families | Meaning |
 |---|---|---|
 | `policy_integrity` | `VERIFY*`, `ROLE001` | the change weakened its own verification: skipped tests, blanket suppressions, assertions that cannot fail |
-| `contract_integrity` | `MAGIC*`, `EXC*`, `DEF*`, `SUPP*`, `STUB*`, `ASSERT*`, `IMPORT001`, `ASYNC*`, `PROCESS001`, `RESULT001`, `TYPE001`, `SLEEP001`, `RETRY001`, `BATCH001` | the code hides a failure, a missing value, an unexplained number, a missing implementation, a check that can vanish, or an effect at import |
+| `contract_integrity` | `MAGIC*`, `EXC*`, `DEF*`, `SUPP*`, `STUB*`, `ASSERT*`, `IMPORT001`, `ASYNC*`, `PROCESS001`, `PROCESS002`, `RESULT001`, `TYPE001`, `SLEEP001`, `RETRY001`, `BATCH001` | the code hides a failure, a missing value, an unexplained number, a missing implementation, a check that can vanish, or an effect at import |
 | `structural` | `CPLX*`, `BOOL001`, `STATE001` | complexity, coupling, unreadable call sites and shared state (advisory) |
 
 The JSON report counts findings per category in `summary.by_category`; SARIF
@@ -1090,7 +1090,7 @@ reaches it (the gate call's first argument) and where. Not followed: a promise k
 variable and awaited later, or handed to another function; `requestAnimationFrame` or
 `transitionend` wrapped in a promise. **Measured:** MetaList at ced0ecbe^ (147 gate calls; `CommandGate.run:1` and `CommandGate.runWhenFree:1` configured): one finding, exact, at `reference-view-transition-service.js:180`, naming the 10 reference-navigation commands (context menu, floating note, Escape, mouse buttons) that reached it through `navigateWithReferenceSlide` -> `playReferenceViewTransition`. At ced0ecbe, which stops awaiting the slide: none. The eight editors with only the built-in gate: none (none uses Web Locks).
 
-### PROCESS001, RESULT001, TYPE001, SLEEP001, RETRY001, BATCH001, STUB003: API catalog (H5; warning or review)
+### PROCESS001, PROCESS002, RESULT001, TYPE001, SLEEP001, RETRY001, BATCH001, STUB003: API catalog (H5; warning or review)
 
 Milestone H5 of specification section 21. Each rule resolves callees through
 the file's own imports against a catalog in its section, so a project can add
@@ -1100,6 +1100,7 @@ where the pattern is often deliberate.
 | Rule | Reports | Default | Languages | Section (roles) |
 |---|---|---|---|---|
 | `PROCESS001` | a shell command built from data; a process API whose exit status is returned and never checked | warning | Python, JavaScript | `rules.processes` (production) |
+| `PROCESS002` | the program started again with `sys.executable` and its own `sys.argv[0]`, which names no file when an installed command started it on Windows | warning | Python | `rules.processes` (production) |
 | `RESULT001` | a must-use call used as a statement: `name.strip()`, `sorted(items)`, `items.map(f)` | warning | Python, JavaScript | `rules.results` (production, test) |
 | `TYPE001` | `Any` in annotations, `cast(...)`, `# type: ignore`; TypeScript `any`, `x as T` / `<T>x`, `x!`, `@ts-ignore` / `@ts-expect-error` / `@ts-nocheck` | review | Python, TypeScript | `rules.types` (production) |
 | `SLEEP001` | a fixed sleep (`time.sleep`, `asyncio.sleep`, `new Promise((r) => setTimeout(r, ...))`), said to be polling inside a loop; a zero or missing delay is a yield, not a wait, and is not reported | review | Python, JavaScript | `rules.sleep` (production) |
@@ -1117,6 +1118,26 @@ whose function never reads `.returncode` / `.status`, and `os.system` whose
 result is thrown away. A result returned to the caller (directly, or through a
 name the function returns) is the caller's to check and is not reported. Whether the data can contain shell syntax is not traced
 (that is H6).
+
+**PROCESS002.** A program that runs itself again (a server restarting in place,
+a reloader starting its child) as `[sys.executable, *sys.argv]` assumes
+`sys.argv[0]` is a Python file. Installed as a console script on Windows it is
+`name.exe`, whose launcher trims `.exe` from `sys.argv[0]`: Python is handed a
+path that names no file, and the new process ends at once. Reported: a call in
+`python_relaunch_apis` (`os.exec*`, `os.spawn*`, `os.posix_spawn*`,
+`subprocess.Popen` / `run` / `call` / `check_call` / `check_output`,
+`asyncio.create_subprocess_exec`) whose arguments hold `sys.executable` and
+`sys.argv` whole (plain or starred), `sys.argv[0]`, `[:]` or `[0:]`, directly or
+through a local the same function builds from them (`=`, `+=`, `.append`,
+`.extend`, `.insert`, `list()` / `tuple()` copies), with no `"-m"` literal written
+in the call (a local with a `-m` binding may be only one of the ways the command is
+built, as in tornado's reloader). Not reported when the function tests a path built from `sys.argv`
+(`.is_file()`, `.exists()`, `os.path.isfile`, `os.path.exists`). A command
+returned by another function is not followed: that function is where the test
+belongs. Measured (2026-12-01): on MetaList, one finding before its fix, the bug,
+and none after; 2 in about 34,700 installed-package files, both in tornado's
+auto-reloader (the same defect); none in the standard library or 25,444 files of
+project code.
 
 **RESULT001.** Uses H4's discarded-call facts. An entry in
 `python_must_use` / `javascript_must_use` is a qualified function (`sorted`,

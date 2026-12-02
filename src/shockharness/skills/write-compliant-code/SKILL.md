@@ -37,6 +37,7 @@ the full detection guarantees.
 | `STATE001` / `IMPORT001` / `DOM001` | module state written from functions / a side effect at import time / `event.target instanceof HTMLElement` before `.closest(...)`, which drops clicks on SVG icons (test `instanceof Element`) | warning |
 | `ASYNC001`-`ASYNC003` | a coroutine or Promise dropped, a task started without an owner, a settled batch never checked for failures (see `async-lifecycle`) | warning |
 | `PROCESS001` / `RESULT001` / `RETRY001` / `BATCH001` | a shell command built from data or an unchecked exit status / a must-use result thrown away / a retry with no limit / a loop that drops per-item failures | warning |
+| `PROCESS002` | the program run again as `[sys.executable, *sys.argv]`: `sys.argv[0]` is no file when an installed command started it on Windows; build the command where `sys.argv[0]` is tested | warning |
 | `TYPE001` / `SLEEP001` / `STUB003` | `Any`, `cast`, `# type: ignore` / a fixed sleep instead of a condition / a check that always returns `True` | review |
 | `INPUT001` / `INPUT002` | request data reaching a shell, query, path or redirect without a validator / an environment variable passed on unchecked | warning / review |
 | `PROV001` / `GUARD001` | a made-up identifier where the other callers pass an issued one / a call without the check its other callers make | review |

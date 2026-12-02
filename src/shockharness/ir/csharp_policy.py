@@ -375,5 +375,6 @@ def collect_csharp_policy(
         constant_predicates=tuple(sorted(collector.predicates, key=lambda p: p.span)),
         classes=tuple(collector.classes),
         open_modes=NO_CATALOG.open_modes,
+        relaunches=NO_CATALOG.relaunches,
     )
     return tuple(collector.bindings), guardrails, catalog, tuple(collector.imports)

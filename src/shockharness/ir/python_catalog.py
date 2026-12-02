@@ -1,5 +1,6 @@
 """API-catalog facts for Python (H5; consumed by PROCESS001, SLEEP001, RETRY001,
-BATCH001, TYPE001 and STUB003 in rules/api_catalog.py).
+BATCH001, TYPE001 and STUB003 in rules/api_catalog.py; PROCESS002's relaunches are
+ir/python_relaunch.py).
 
 Syntax only, per function scope (nested functions, lambdas and classes are their own):
 
@@ -46,6 +47,7 @@ from shockharness.ir.model import (
 )
 from shockharness.ir.python_async import scope_nodes
 from shockharness.ir.python_catches import dotted_name, excerpt, is_logging_statement, node_span
+from shockharness.ir.python_relaunch import collect_python_relaunches
 from shockharness.source import SourceText
 
 PROCESS_NAMES = frozenset(
@@ -459,7 +461,9 @@ def collect_python_catalog(source: SourceText, module: ast.Module) -> CatalogFac
         batches.extend(scope_batches)
         if isinstance(scope, FUNCTIONS):
             retries.extend(_decorator_retries(source, scope))
+    relaunches = collect_python_relaunches(source, module)
     return CatalogFacts(
+        relaunches=tuple(sorted(relaunches, key=lambda r: (r.span, r.callee))),
         process_calls=tuple(sorted(processes, key=lambda p: (p.span, p.callee))),
         sleeps=tuple(sorted(sleeps, key=lambda s: (s.span, s.callee))),
         retries=tuple(sorted(retries, key=lambda r: (r.span, r.kind))),

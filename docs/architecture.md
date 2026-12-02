@@ -171,7 +171,8 @@ CPython 3.14 with 0.25.2 both work. A 300-deep nesting test guards this.
 | `ir/python_async.py`, `ir/javascript_async.py` | H4 facts: discarded calls (with `void` and the `with` that bound a receiver), settled batches |
 | `rules/async_lifecycle.py` | ASYNC001-ASYNC003; ASYNC001 resolves project callees through the call graph's per-site resolutions |
 | `ir/python_catalog.py`, `ir/javascript_catalog.py` | H5 facts: process calls, sleeps, retries, batch loops, type escapes, constant predicates |
-| `rules/api_catalog.py` | PROCESS001, RESULT001, TYPE001, SLEEP001, RETRY001, BATCH001, STUB003 |
+| `ir/python_relaunch.py` | PROCESS002 facts: a process started with `sys.executable` and the program's own `sys.argv[0]` |
+| `rules/api_catalog.py` | PROCESS001, PROCESS002, RESULT001, TYPE001, SLEEP001, RETRY001, BATCH001, STUB003 |
 | `rules/role_integrity.py` | ROLE001: production imports of test-role files (module graph), test-role files without test cases; the diff side is in `rules/policy_integrity.py` |
 | `loosening.py` | What makes one configuration looser than another (shared by `--policy` and VERIFY003) |
 | `inventory.py` | `shockharness exceptions`: inline suppressions, configuration exceptions with their source, policy attempts, baseline contents |

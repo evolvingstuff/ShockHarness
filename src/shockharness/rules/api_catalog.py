@@ -1,5 +1,5 @@
-"""H5 API-catalog rules: PROCESS001, RESULT001, TYPE001, SLEEP001, RETRY001, BATCH001,
-STUB003.
+"""H5 API-catalog rules: PROCESS001, PROCESS002, RESULT001, TYPE001, SLEEP001, RETRY001,
+BATCH001, STUB003.
 
 The facts are syntax (ir/python_catalog.py, ir/javascript_catalog.py, and the H4
 discarded calls for RESULT001); this module applies the catalogs in each rule's section,
@@ -51,6 +51,7 @@ from shockharness.rules.registry import (
     CSHARP,
     JAVASCRIPT,
     PROCESS001,
+    PROCESS002,
     PYTHON,
     RESULT001,
     RETRY001,
@@ -64,7 +65,16 @@ from shockharness.rules.registry import (
 from shockharness.schema import MUST_USE_ENTRY
 from shockharness.source import SourceText
 
-CATALOG_RULES = (PROCESS001, RESULT001, TYPE001, SLEEP001, RETRY001, BATCH001, STUB003)
+CATALOG_RULES = (
+    PROCESS001,
+    PROCESS002,
+    RESULT001,
+    TYPE001,
+    SLEEP001,
+    RETRY001,
+    BATCH001,
+    STUB003,
+)
 # Process APIs that always run their command through a shell.
 SHELL_APIS = frozenset(
     {
@@ -217,6 +227,31 @@ def _process001(
             continue
         found.append(
             _finding(PROCESS001, severity, path, call.span, message, source, CONFIDENCE_EXACT)
+        )
+    return found
+
+
+# -- PROCESS002 --------------------------------------------------------------------------
+
+
+def _process002(
+    facts: ModuleFacts, source: SourceText, path: str, settings: Mapping[str, Any]
+) -> list[Finding]:
+    apis = {str(a) for a in settings["python_relaunch_apis"]}
+    aliases = import_aliases(facts.imports, PYTHON)
+    severity = str(settings["severity"])
+    found: list[Finding] = []
+    for call in facts.catalog.relaunches:
+        qualified = qualified_callee(call.callee, aliases)
+        if qualified not in apis or call.argv_checked:
+            continue
+        message = (
+            f"{qualified}(...) runs this program again as sys.executable with its own "
+            "sys.argv[0]; started by an installed command on Windows, sys.argv[0] names no "
+            f"file (the launcher trims .exe), so the new process ends at once: {call.text}"
+        )
+        found.append(
+            _finding(PROCESS002, severity, path, call.span, message, source, CONFIDENCE_EXACT)
         )
     return found
 
@@ -591,6 +626,23 @@ def _stub003(
     )
 
 
+def _process_findings(
+    facts: ModuleFacts,
+    source: SourceText,
+    path: str,
+    language: str,
+    settings: Mapping[str, Any],
+    active: frozenset[str],
+) -> list[Finding]:
+    """PROCESS001 and PROCESS002 (Python only), which share ``rules.processes``."""
+    found: list[Finding] = []
+    if PROCESS001.rule_id in active:
+        found.extend(_process001(facts, source, path, language, settings))
+    if PROCESS002.rule_id in active and language == PYTHON:
+        found.extend(_process002(facts, source, path, settings))
+    return found
+
+
 def run_catalog_rules(
     facts: ModuleFacts,
     source: SourceText,
@@ -601,8 +653,7 @@ def run_catalog_rules(
 ) -> list[Finding]:
     """Findings of the active H5 rules for one file; ``rules`` is the ``rules`` table."""
     found: list[Finding] = []
-    if PROCESS001.rule_id in active:
-        found.extend(_process001(facts, source, path, language, rules["processes"]))
+    found.extend(_process_findings(facts, source, path, language, rules["processes"], active))
     if RESULT001.rule_id in active:
         permitted = runtime_callees(rules["property_contracts"])
         found.extend(_result001(facts, source, path, language, rules["results"], permitted))

@@ -508,7 +508,7 @@ supervisors = ["asyncio.TaskGroup", "anyio.create_task_group", "trio.open_nurser
 
 # H5 API-catalog rules. `severity` and `roles` work as in the H3 tables; catalogs list
 # qualified callees resolved through each file's imports (removing one is a deviation).
-[tool.shockharness.rules.processes]        # PROCESS001
+[tool.shockharness.rules.processes]        # PROCESS001, PROCESS002
 enabled = true
 severity = "warning"
 roles = ["production"]
@@ -534,6 +534,16 @@ javascript_process_apis = [
 csharp_process_apis = ["Process.Start", "OS.Execute", "OS.CreateProcess", "OS.ExecuteWithPipe"]
 # Rust (R2): resolved through the file's `use` declarations.
 rust_process_apis = ["std.process.Command.new", "tokio.process.Command.new"]
+# PROCESS002: APIs that start a process from an argument list, where sys.executable with the
+# program's own sys.argv[0] is the program running itself again; removing one is a policy
+# deviation.
+python_relaunch_apis = [
+  "os.execl", "os.execle", "os.execlp", "os.execlpe", "os.execv", "os.execve", "os.execvp",
+  "os.execvpe", "os.spawnl", "os.spawnle", "os.spawnlp", "os.spawnlpe", "os.spawnv",
+  "os.spawnve", "os.spawnvp", "os.spawnvpe", "os.posix_spawn", "os.posix_spawnp",
+  "subprocess.Popen", "subprocess.run", "subprocess.call", "subprocess.check_call",
+  "subprocess.check_output", "asyncio.create_subprocess_exec",
+]
 
 [tool.shockharness.rules.results]          # RESULT001
 enabled = true

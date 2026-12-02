@@ -454,6 +454,7 @@ CONFIG_SCHEMA = TableField(
                         "javascript_process_apis": ListField(StrField(allow_empty=False)),
                         "csharp_process_apis": ListField(StrField(allow_empty=False)),
                         "rust_process_apis": ListField(StrField(allow_empty=False)),
+                        "python_relaunch_apis": ListField(StrField(allow_empty=False)),
                     },
                     required=(),
                 ),

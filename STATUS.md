@@ -7450,3 +7450,33 @@ scratch `ast` scan, read-only. The details are in its `docs/ideas.md` row.
 - **The quoting finding** (`os.exec*` with no platform branch): its 4 hits in installed
   packages are all Unix- or macOS-only programs; not recommended.
 - Nothing is built; a Python rule at warning severity waits for Tom's go-ahead.
+
+## PROCESS002: the program started again from `sys.executable` and `sys.argv` (2026-12-02)
+
+On Tom's go-ahead ("Build the rule"), MetaList's proposal as a Python rule at warning, spec
+decision 61. Facts in `ir/python_relaunch.py` (cache schema "44"); the rule in
+`rules/api_catalog.py`, sharing `rules.processes` with PROCESS001; new catalog
+`python_relaunch_apis`.
+
+- **The real rule on the measured code** (each file mentioning `sys.executable` analyzed as
+  production, default configuration):
+  - MetaList at f59c05f2^: 1, `app/api/routes/auth.py:267`, the bug; at f59c05f2 and
+    382881d3: 0;
+  - installed packages (272 of about 34,700 files mention `sys.executable`): 2, tornado's
+    `autoreload.py:234` and `:237`;
+  - the standard library (110 files) and the projects' own code (228 files): 0;
+  - ShockHarness's own `check`: 0.
+- **A first build missed tornado.** It counted a `"-m"` from any binding of the command's local,
+  and one of tornado's `argv` bindings adds `-m`. The exemption now counts only a `-m` written
+  in the call; a test has tornado's shape.
+- **Not taken from the proposal:** the platform-branch exemption (it would silence tornado
+  for an unrelated timer check) and the quoting finding (its 4 package hits are Unix- or
+  macOS-only programs).
+- **Docs:** `docs/rules.md`, `docs/configuration.md`, `docs/limitations.md`,
+  `docs/architecture.md`, README, and a row each in the `fix-violations` and
+  `write-compliant-code` skills.
+- **Verification, all exit 0:** ruff check and format --check (src, tests, scripts, evals);
+  mypy --strict on src (186 files); pytest 1654 passed (`-n auto -m "not serial"`) and 1
+  (`-m serial`); `shockharness check .`; the gate against `shockharness-policy-accepted`
+  (PASS, 0 complexity regressions); the self-diff against HEAD~1 (PASS).
+

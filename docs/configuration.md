@@ -797,12 +797,15 @@ supervisors = ["asyncio.TaskGroup", "anyio.create_task_group", "trio.open_nurser
 ## API-catalog rules (H5)
 
 ```toml
-[tool.shockharness.rules.processes]   # PROCESS001
+[tool.shockharness.rules.processes]   # PROCESS001, PROCESS002 (Python)
 enabled = true
 severity = "warning"
 roles = ["production"]
 python_process_apis = ["subprocess.run", "subprocess.call", "os.system", ...]
 javascript_process_apis = ["child_process.exec", "child_process.spawnSync", ...]
+# PROCESS002: calls that start a process from an argument list; sys.executable with the
+# program's own sys.argv[0] there is the program running itself again
+python_relaunch_apis = ["os.execv", "os.execve", "os.spawnv", "subprocess.Popen", ...]
 
 [tool.shockharness.rules.results]     # RESULT001
 roles = ["production", "test"]

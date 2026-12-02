@@ -5,6 +5,19 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
 
 ## [Unreleased]
 
+### Added
+- **PROCESS002: the program started again from `sys.executable` and `sys.argv` (spec 21.1
+  decision 61; Python; warning).** A program that runs itself again (a server restarting in
+  place, a reloader starting its child) as `[sys.executable, *sys.argv]` assumes `sys.argv[0]`
+  is a Python file; installed as a command on Windows it is `name.exe`, whose launcher trims
+  `.exe`, and the new process ends at once. Reported on `os.exec*`, `os.spawn*`,
+  `os.posix_spawn*`, `subprocess.*` and `asyncio.create_subprocess_exec` calls whose arguments
+  hold `sys.executable` and the program's `sys.argv`, directly or through a local the function
+  builds, unless the function tests a path built from `sys.argv` or the call passes `-m`. New
+  key `rules.processes.python_relaunch_apis`. Measured: one finding on MetaList before its fix
+  (the bug) and none after; two in about 34,700 installed-package files (tornado's
+  auto-reloader); none in the standard library or the projects' own code. Cache schema "44".
+
 ## [0.33.0] - 2026-11-29
 
 Rust as a fifth language, opt-in, and two lines of skill guidance.

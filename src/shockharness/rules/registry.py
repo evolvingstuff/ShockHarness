@@ -1936,6 +1936,60 @@ PROCESS001 = RuleSpec(
     compliant_example='subprocess.run(["rm", "-rf", "--", path], check=True)',
 )
 
+PROCESS002 = RuleSpec(
+    rule_id="PROCESS002",
+    version="1",
+    name="program started again from sys.executable and sys.argv",
+    family="processes",
+    config_section=PROCESSES_SECTION,
+    default_severity=SEVERITY_WARNING,
+    implemented=True,
+    languages=(PYTHON,),
+    summary=(
+        "The program runs itself again (a server restarting in place, a reloader starting its "
+        "child) with sys.executable and its own sys.argv[0], which is not a Python file when "
+        "it was started by an installed command on Windows."
+    ),
+    rationale=(
+        "An installed console script on Windows is name.exe, and its launcher trims .exe from "
+        "sys.argv[0]: Python is handed a path that names no file, and the new process ends at "
+        "once. It works on macOS and Linux and from a checkout, so no test notices; the "
+        "program just never comes back. On Windows os.exec* also joins its arguments with "
+        "spaces and quotes nothing, so an argument holding a space splits in two."
+    ),
+    guarantees=(
+        "Python calls whose callee, resolved through the file's imports, is in "
+        "rules.processes.python_relaunch_apis (os.exec*, os.spawn*, os.posix_spawn*, "
+        "subprocess.Popen / run / call / check_call / check_output, "
+        "asyncio.create_subprocess_exec), whose arguments hold sys.executable and sys.argv "
+        "whole (plain or starred), sys.argv[0], sys.argv[:] or sys.argv[0:], directly or "
+        "through a local the same function builds from them (=, +=, .append, .extend, "
+        '.insert; list() and tuple() copies), with no "-m" literal written in the call (a '
+        "local with a -m binding may be only one of the ways the command is built). Not "
+        "reported when the function tests a path built from sys.argv (.is_file(), .exists(), "
+        "os.path.isfile, os.path.exists). Exact."
+    ),
+    limitations=(
+        "A command returned by another function is not followed (that function is where the "
+        "check of sys.argv[0] belongs, and it is not judged either); sys.executable and "
+        "sys.argv imported by name (from sys import argv) are not recognized. Whether the "
+        "program is ever installed as a command is not known: a script only run as "
+        "python script.py is reported too."
+    ),
+    remediation=(
+        "Build the command in one function that tests sys.argv[0]: when it is a file, "
+        "[sys.executable, *sys.argv]; when the launcher sys.argv[0] + '.exe' exists, run the "
+        "launcher with sys.argv[1:]; otherwise raise. Or start the package with "
+        "[sys.executable, '-m', 'package', *sys.argv[1:]]. On Windows quote each argument for "
+        "os.exec* (subprocess.list2cmdline([argument]))."
+    ),
+    noncompliant_example="os.execv(sys.executable, [sys.executable, *sys.argv])",
+    compliant_example=(
+        "command = restart_command(sys.executable, sys.argv)  # tests argv[0].is_file()\n"
+        "os.execv(command[0], command)"
+    ),
+)
+
 RESULT001 = RuleSpec(
     rule_id="RESULT001",
     version="1",
@@ -3932,6 +3986,7 @@ RULES: tuple[RuleSpec, ...] = (
     ASYNC003,
     ASYNC004,
     PROCESS001,
+    PROCESS002,
     RESULT001,
     TYPE001,
     TYPE002,

@@ -376,7 +376,7 @@ Stated so that a clean report is never read as more than it is.
 * Framework background-job queues, event emitters and callback APIs are not
   modeled.
 
-## PROCESS001, RESULT001, TYPE001, SLEEP001, RETRY001, BATCH001, STUB003 (H5)
+## PROCESS001, PROCESS002, RESULT001, TYPE001, SLEEP001, RETRY001, BATCH001, STUB003 (H5)
 
 * Advisory until measured (decision 9); `TYPE001`, `SLEEP001` and `STUB003` ship
   at `review` because the pattern is often deliberate.
@@ -391,6 +391,10 @@ Stated so that a clean report is never read as more than it is.
 * `PROCESS001` does not trace whether interpolated data can contain shell syntax
   (H6), counts a status read anywhere in the function as checking it, and does
   not judge `Popen` / `spawn` exit handling.
+* `PROCESS002` follows a command only through locals of the same function; one
+  built by another function is not judged, there or here. It does not know whether
+  the program is ever installed as a command, so a script only run as
+  `python script.py` is reported too; `from sys import argv` is not recognized.
 * `RETRY001` sees bounds only in the handler or the decorator; a timeout around
   the loop is not seen. `BATCH001` does not check whether recorded failures are
   ever reported. `SLEEP001` cannot tell pacing from synchronization.

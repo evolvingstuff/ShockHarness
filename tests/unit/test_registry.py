@@ -75,6 +75,7 @@ IMPLEMENTED = {
     "ASYNC003",
     "ASYNC004",
     "PROCESS001",
+    "PROCESS002",
     "RESULT001",
     "TYPE001",
     "TYPE002",

@@ -149,6 +149,7 @@ Implemented rules:
 | `ASYNC002` | `asyncio.create_task(...)` with its handle dropped, outside a `TaskGroup` | warning |
 | `ASYNC003` | `gather(return_exceptions=True)` / `Promise.allSettled` whose results are not checked for failure | warning |
 | `PROCESS001` | a shell command built from data; a subprocess whose exit status nothing checks | warning |
+| `PROCESS002` | the program started again with `sys.executable` and its own `sys.argv[0]`, which fails when installed on Windows (Python) | warning |
 | `RESULT001` | a must-use call used as a statement (`name.strip()`, `sorted(xs)`, `items.map(f)`) | warning |
 | `TYPE001` | `Any`, `cast(...)`, `# type: ignore` (Python) | review |
 | `TYPE002` | most production functions are annotated and no Python type checker is configured (once per run) | review |

@@ -527,4 +527,5 @@ def collect_javascript_catalog(source: SourceText, root: Node) -> CatalogFacts:
         constant_predicates=tuple(sorted(predicates, key=lambda c: c.span)),
         classes=tuple(sorted(classes, key=lambda c: c.span)),
         open_modes=tuple(sorted(opens, key=lambda o: o.span)),
+        relaunches=(),
     )
