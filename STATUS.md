@@ -7495,3 +7495,31 @@ in at least one run. Nothing in the workflows had changed.
 - `tests/unit/test_workflows.py` checks the job, the limit and that both jobs run the tests
   and the self-check.
 
+
+Afterwards (2026-12-03): the limit did not help. In the next publish run, 46980001885, the
+macOS jobs ran two at a time, and Python 3.11 still never got a runner, though the other three
+did. The limit is harmless and is kept for now. The fix that worked was re-running only the
+failed jobs (see "Release 0.34.0").
+
+## Release 0.34.0 (2026-12-03)
+
+On Tom's go-ahead ("Push and release"): PROCESS002, a program started again from
+`sys.executable` and `sys.argv`.
+
+- **Pins:** moved in the same 15 files.
+- **Upgrade from 0.33.0, checked in a scratch project:**
+  - PROCESS002 is on, at warning;
+  - a 0.33.0 baseline still matches, with the "different configuration" note, because the
+    new `python_relaunch_apis` default changes the digest;
+  - a `processes` section written by an earlier `init` needs no change;
+  - `check` says `skills: 4 out of date`.
+  The changelog says all four.
+- **Findings:** 0.33.0 and 0.34.0 report the same findings on ShockHarness (195) and on the
+  MetaList clone at 382881d3 (3115).
+- **Before tagging:** the consumer upgrade check passed (2 examples, 14 steps, 0 failed), and
+  CI was green on 131bf05 (run 46969580774).
+- **Published:** the tag `v0.34.0` is on 131bf05. Three publish runs (46952156499,
+  46966077346, 46972009999) had one or two macOS jobs that never got a runner, so the build and
+  upload were skipped. The fourth, 46980001885, did the same with Python 3.11. Re-running its
+  failed jobs (attempt 2, started by Tom's account in the app's browser) passed all 19 jobs,
+  including the build and the upload. PyPI lists 0.34.0 with a wheel and an sdist.
