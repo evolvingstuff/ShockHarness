@@ -7523,3 +7523,34 @@ On Tom's go-ahead ("Push and release"): PROCESS002, a program started again from
   upload were skipped. The fourth, 46980001885, did the same with Python 3.11. Re-running its
   failed jobs (attempt 2, started by Tom's account in the app's browser) passed all 19 jobs,
   including the build and the upload. PyPI lists 0.34.0 with a wheel and an sdist.
+
+## Linked instruction files, and an adopting change's gate (2026-12-05)
+
+Two reports from MetaList's session, pasted by Tom. Committed as 3603b82.
+
+- **`init` added the pointer line twice when `AGENTS.md` is a link to `CLAUDE.md`.**
+  Reproduced in a scratch project: Claude's line names `.claude/skills` and Codex's
+  `.agents/skills`, so each agent's "already there" check missed the other's line. Now an
+  instruction file that resolves to another agent's, and already has that agent's line, is
+  kept, and the output says it is the same file. The link itself was never broken.
+- **On a branch whose `main` has no configuration, committing an exclusion did not clear
+  VERIFY003 in `check`.** Reproduced. This is decision 35 as designed: on a branch, merging
+  accepts, whether or not `main` has a configuration. Tom chose to keep it, so only the
+  message changed: on a branch it now says committing does not clear the finding, which is
+  reported until the change is on `origin/HEAD`.
+- **Found while reproducing it:** on that adoption branch, `gate --base main` also reported
+  the test exemption `init` writes as a rule switched off (error), because a base without
+  configuration was compared as the bare defaults. On Tom's go-ahead, the gate now holds such
+  a base to what `init` writes for the head's profile, as `check` does. The branch's
+  `exclude` pattern is still an error.
+
+Evidence: 3 new tests in `test_skills_presence.py` (the link both ways, separate files), 1 in
+`test_accepted_policy.py` (the adoption gate, which fails without the change) and 2 new
+assertions on the branch message. ruff, ruff format, `mypy --strict src` clean; 1658 tests
+(not serial) and 1 serial pass; `check .`, `gate` against the accepted-policy tag and the
+self-diff pass. A README sentence on linked files was dropped: the README's adoption section
+must match the `adopt-shockharness` skill word for word, and changing the skill would mark
+it out of date for every project; `docs/skills.md` says it instead.
+
+MetaList3's mail of 2026-12-03, a rule for `preventDefault()` on an event that cannot be
+cancelled, is an open row in `docs/ideas.md`.
