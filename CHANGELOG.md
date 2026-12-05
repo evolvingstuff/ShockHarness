@@ -5,6 +5,21 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-05
+
+Two fixes for projects adopting ShockHarness, and a clearer VERIFY003 message on branches.
+
+**Upgrading from 0.34.0.** No new dependency, no new rule and no change to the defaults. On
+ShockHarness itself and on a 370-file JavaScript and Python application, 0.34.0 and 0.35.0
+report the same findings with the same configuration digest.
+* **Baselines** recorded under 0.34.0 apply unchanged, with no note.
+* **Cache.** The cache schema is unchanged (44).
+* **Skills.** Two skills changed, only in their version pin (`adopt-shockharness` and
+  `pre-commit-review`), so `check` says `skills: 2 out of date`. Run
+  `shockharness skills update --agent claude` (or `codex`) and commit the result.
+* **A project whose `AGENTS.md` links to `CLAUDE.md`** and already has both pointer lines
+  (from `init` in an earlier version) can delete one of them; nothing reads the second.
+
 ### Fixed
 - **`init` added the skills pointer line twice when `AGENTS.md` is a link to `CLAUDE.md`**
   (or the other way round): each agent's line names its own skills directory, so the second
