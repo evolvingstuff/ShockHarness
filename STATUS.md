@@ -7554,3 +7554,24 @@ it out of date for every project; `docs/skills.md` says it instead.
 
 MetaList3's mail of 2026-12-03, a rule for `preventDefault()` on an event that cannot be
 cancelled, is an open row in `docs/ideas.md`.
+
+## Release 0.35.0 (2026-12-05)
+
+On Tom's go-ahead ("let's release the new version"): the linked-instruction-file pointer
+fix, the adopting change's gate, and the VERIFY003 branch message (3603b82).
+
+- **Pins:** moved in the same 15 files. The 0.34.0 in `ci.yml` is a comment about that
+  release and stays.
+- **Upgrade from 0.34.0, checked in a scratch project:** a 0.34.0 baseline matches with no
+  note (the digest is unchanged), and `check` says `skills: 2 out of date` (only the version
+  pins). The changelog says both, and that a project with both pointer lines in a linked file
+  can delete one.
+- **Findings:** 0.34.0 and 0.35.0 report the same findings, with the same configuration
+  digest, on ShockHarness (195) and on a clone of MetaList at 45fb6f4c (3159).
+- **Before tagging:**
+  - the consumer upgrade check passed (2 examples, 14 steps, 0 failed);
+  - ruff, ruff format, `mypy --strict src`, 1658 tests (not serial) and 1 serial, `check .`
+    and the gate against the accepted-policy tag all passed;
+  - CI was green on the release commit 8846569 (run 47562170781).
+- **Published:** the tag `v0.35.0` is on 8846569, and `publish.yml` succeeded on the first run
+  (47562998829), every macOS job included. PyPI lists 0.35.0 with a wheel and an sdist.
