@@ -83,7 +83,9 @@ written:
   skill before it writes, fixes, refactors or reviews code, appended (the file is
   created when absent). A file that already names the skills directory
   (`.claude/skills`, `.agents/skills`) is kept as it is, so a second install or a
-  line of the project's own adds nothing.
+  line of the project's own adds nothing. So is an `AGENTS.md` that links to
+  `CLAUDE.md` (or the other way round) once the first agent's line is in it: the
+  skills are the same in both directories, so one line serves both agents.
 * **`.claude/settings.json`**, with `--hook` (`--agent claude`): the edit-time
   hook is appended to the `PostToolUse` hooks, once. With `--stop-hook`: the
   finish-time gate is appended to the `Stop` hooks and its base recorder to the

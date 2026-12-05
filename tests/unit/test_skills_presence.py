@@ -1,6 +1,7 @@
 """Skills reach an agent through the commands: init installs them, check notices none."""
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,7 @@ from shockharness.skills.presence import (
     detected_agents,
     known_agent,
     missing_skills_notices,
+    pointer_shared,
 )
 
 CLAUDE_COMMAND = "shockharness skills install --agent claude"
@@ -104,6 +106,40 @@ def test_an_instruction_file_that_names_the_skills_is_kept(project: Path) -> Non
     (project / "CLAUDE.md").write_text(own, encoding="utf-8")
     assert add_pointer(project, known_agent("claude"))[1] == POINTER_PRESENT
     assert (project / "CLAUDE.md").read_text(encoding="utf-8") == own
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlink creation needs privileges on Windows")
+def test_a_linked_instruction_file_gets_one_pointer(
+    project: Path, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (project / "CLAUDE.md").write_text("# Project\n", encoding="utf-8")
+    (project / "AGENTS.md").symlink_to("CLAUDE.md")
+    code, out, _ = run(["init", "--path", str(project / ".shockharness.toml")], capsys)
+    assert code == 0
+    claude, codex = known_agent("claude"), known_agent("codex")
+    assert f"pointer    {project / 'AGENTS.md'}: {pointer_shared(claude)}" in out
+    assert (project / "AGENTS.md").is_symlink()
+    text = (project / "CLAUDE.md").read_text(encoding="utf-8")
+    assert text.count("Before writing, fixing") == 1
+    assert add_pointer(project, codex)[1] == pointer_shared(claude)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlink creation needs privileges on Windows")
+def test_the_shared_line_is_whichever_agent_came_first(project: Path) -> None:
+    (project / "AGENTS.md").write_text("# agents\n", encoding="utf-8")
+    (project / "CLAUDE.md").symlink_to("AGENTS.md")
+    claude, codex = known_agent("claude"), known_agent("codex")
+    assert add_pointer(project, codex)[1] == POINTER_ADDED
+    assert add_pointer(project, claude)[1] == pointer_shared(codex)
+    assert (project / "AGENTS.md").read_text(encoding="utf-8").count("Before writing") == 1
+
+
+def test_separate_instruction_files_each_get_their_line(project: Path) -> None:
+    (project / "AGENTS.md").write_text("# agents\n", encoding="utf-8")
+    (project / "CLAUDE.md").write_text("See .agents/skills too.\n", encoding="utf-8")
+    assert add_pointer(project, known_agent("codex"))[1] == POINTER_ADDED
+    assert add_pointer(project, known_agent("claude"))[1] == POINTER_ADDED
+    assert ".claude/skills" in (project / "CLAUDE.md").read_text(encoding="utf-8")
 
 
 def test_init_installs_the_skills_for_the_agents_found(

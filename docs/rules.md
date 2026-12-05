@@ -737,7 +737,9 @@ path or role, both of which are visible policy changes in review.
 
 **VERIFY003: a looser policy.** The base and head revisions' committed
 configurations are loaded the way `check` loads them (no `--config`, no
-`--policy`) and compared. A plain `check` and the edit hook compare the working
+`--policy`) and compared. A base revision with no ShockHarness configuration is
+compared as what `init` writes for the head's profile, so a change adopting
+ShockHarness is not reported for `init`'s own test exemption. A plain `check` and the edit hook compare the working
 configuration with the accepted one instead (the merge base with `origin/HEAD`,
 else `HEAD`, else what `init` writes) and report only the loosenings that
 switch a rule off; see `docs/configuration.md`, "Switching a rule off needs a

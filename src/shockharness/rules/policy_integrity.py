@@ -38,6 +38,7 @@ from shockharness.config import (
     TIER_PYPROJECT,
     EffectiveConfig,
     load_config,
+    load_init_config,
 )
 from shockharness.constants import COMMIT_SHORT_HEX, VERIFY003_LISTED_FILES
 from shockharness.discovery import discover
@@ -466,8 +467,9 @@ def _config_findings(
             return findings
         findings.append(_unloadable_config(base, head, anchor, short, rule_switching))
         return findings
+    accepted, since = _compared_with(base.config, base.config_file, head.config, short)
     for item in loosenings(
-        base.config.values, base.config.deviations, head.config.values, head.config.deviations
+        accepted.values, accepted.deviations, head.config.values, head.config.deviations
     ):
         line = FIRST_LINE
         if head_text is not None:
@@ -476,7 +478,7 @@ def _config_findings(
             policy_finding(
                 anchor,
                 line,
-                f"configuration loosened since base {short}: {item.message}",
+                f"configuration loosened since {since}: {item.message}",
                 item.message,
                 "configuration",
                 None,
@@ -486,6 +488,23 @@ def _config_findings(
     findings.extend(_scope_findings(base, head, anchor, head_text, short))
     findings.extend(_dropped_files(head, anchor, head_text, severity))
     return findings
+
+
+def _compared_with(
+    base: EffectiveConfig, base_file: str | None, head: EffectiveConfig, short: str
+) -> tuple[EffectiveConfig, str]:
+    """(the configuration the head is compared with, a phrase naming it). A base revision
+    with no configuration file holds the head to what ``init`` writes for the head's
+    profile, as ``check`` does (decision 35): the test exemption ``init`` writes is not a
+    loosening the change made."""
+    if base_file is not None:
+        return base, f"base {short}"
+    profile = str(head.values["profile"])
+    since = (
+        f"what `shockharness init` writes for the {profile} profile (base {short} has no "
+        "configuration)"
+    )
+    return load_init_config(profile), since
 
 
 def _scope_findings(

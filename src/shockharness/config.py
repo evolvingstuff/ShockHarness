@@ -25,6 +25,7 @@ import copy
 import hashlib
 import json
 import re
+import tempfile
 import tomllib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -1445,6 +1446,15 @@ def test_exemption_table() -> str:
         f"disable = [{_test_exemption_rules()}]\n"
         f'reason = "{TEST_EXEMPTION_REASON}"\n'
     )
+
+
+def load_init_config(profile: str) -> EffectiveConfig:
+    """What ``shockharness init --profile PROFILE`` writes, loaded: the configuration a
+    revision without one is held to when another revision has one (decision 35)."""
+    with tempfile.TemporaryDirectory(prefix="shockharness-") as directory:
+        path = Path(directory) / DEDICATED_FILENAME
+        path.write_text(render_profile_config_toml(profile), encoding="utf-8")
+        return load_config(Path(directory), None)
 
 
 def render_profile_config_toml(name: str) -> str:

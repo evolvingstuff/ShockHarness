@@ -30,11 +30,10 @@ from pathlib import Path
 from typing import Any
 
 from shockharness.config import (
-    DEDICATED_FILENAME,
     TIER_CLI,
     EffectiveConfig,
     load_config,
-    render_profile_config_toml,
+    load_init_config,
 )
 from shockharness.constants import COMMIT_SHORT_HEX
 from shockharness.errors import ConfigError
@@ -83,6 +82,9 @@ class Accepted:
     config: EffectiveConfig | None
     error: str | None
     where: str
+    # True when it is the merge base with the default branch: a change committed here is
+    # accepted only once it is on that branch, so the message says committing won't clear it.
+    from_default_branch: bool
 
 
 def _commit(root: Path, revision: str) -> str | None:
@@ -94,19 +96,21 @@ def _commit(root: Path, revision: str) -> str | None:
     return text.strip()
 
 
-def accepted_revision(root: Path) -> tuple[str | None, str]:
-    """(commit, phrase) of the revision holding the accepted configuration; (None, why)
-    when the repository has no commit yet."""
+def accepted_revision(root: Path) -> tuple[str | None, str, bool]:
+    """(commit, phrase, whether it is the merge base with the default branch) of the
+    revision holding the accepted configuration; (None, why, False) when the repository
+    has no commit yet."""
     default = _commit(root, DEFAULT_BRANCH)
     if default is not None:
         text, _error = run_git_text(root, ["merge-base", "HEAD", default])
         if text is not None:
             base = text.strip()
-            return base, f"the merge base with {DEFAULT_BRANCH} ({base[:COMMIT_SHORT_HEX]})"
+            where = f"the merge base with {DEFAULT_BRANCH} ({base[:COMMIT_SHORT_HEX]})"
+            return base, where, True
     head = _commit(root, "HEAD")
     if head is not None:
-        return head, f"HEAD ({head[:COMMIT_SHORT_HEX]})"
-    return None, "no commit yet"
+        return head, f"HEAD ({head[:COMMIT_SHORT_HEX]})", False
+    return None, "no commit yet", False
 
 
 def _load(root: Path, explicit: Path | None) -> tuple[EffectiveConfig | None, str | None]:
@@ -117,14 +121,6 @@ def _load(root: Path, explicit: Path | None) -> tuple[EffectiveConfig | None, st
     except ConfigError as exc:
         return None, str(exc)
     return config, None
-
-
-def _init_config(profile: str) -> EffectiveConfig:
-    """What ``shockharness init --profile PROFILE`` writes, loaded."""
-    with tempfile.TemporaryDirectory(prefix="shockharness-") as directory:
-        path = Path(directory) / DEDICATED_FILENAME
-        path.write_text(render_profile_config_toml(profile), encoding="utf-8")
-        return load_config(Path(directory), None)
 
 
 def _names(location: RepositoryLocation, explicit: str | None) -> list[str]:
@@ -163,14 +159,15 @@ def _committed_config(
 def _accepted(
     location: RepositoryLocation, root: Path, explicit: str | None, profile: str
 ) -> Accepted:
-    commit, where = accepted_revision(root)
+    commit, where, branch = accepted_revision(root)
     init_where = f"what `shockharness init` writes for the {profile} profile"
     if commit is None:
-        return Accepted(_init_config(profile), None, f"{init_where} (no commit yet)")
+        return Accepted(load_init_config(profile), None, f"{init_where} (no commit yet)", branch)
     found, config, error = _committed_config(location, commit, explicit)
     if not found:
-        return Accepted(_init_config(profile), None, f"{init_where} ({where} has no configuration)")
-    return Accepted(config, error, where)
+        init_config = load_init_config(profile)
+        return Accepted(init_config, None, f"{init_where} ({where} has no configuration)", branch)
+    return Accepted(config, error, where, branch)
 
 
 def _explicit_in_repository(
@@ -195,22 +192,28 @@ def _anchor(root: Path, working: EffectiveConfig) -> tuple[str, str | None]:
 
 
 def _findings(
-    root: Path, working: EffectiveConfig, accepted: EffectiveConfig, where: str, severity: str
+    root: Path, working: EffectiveConfig, base: EffectiveConfig, accepted: Accepted, severity: str
 ) -> list[Finding]:
+    """One finding per rule switched off since ``base``, ``accepted``'s configuration."""
     path, text = _anchor(root, working)
+    after = ""
+    if accepted.from_default_branch:
+        after = (
+            f". Once the user accepts it, it is reported until the change is on {DEFAULT_BRANCH} "
+            "(merged or pushed there): committing it on this branch does not clear it"
+        )
     found: list[Finding] = []
-    for item in loosenings(
-        accepted.values, accepted.deviations, working.values, working.deviations
-    ):
+    for item in loosenings(base.values, base.deviations, working.values, working.deviations):
         if is_remedy(item, working.values):
             continue
         line = FIRST_LINE
         if text is not None:
             line = toml_key_line(text, item.key)
         message = (
-            f"{item.message}: this switches a rule off since {where}. Switching a rule off "
-            "is the user's decision: undo the change and fix the findings, or stop and ask "
-            "the user, quoting this line and your reason; do not commit it yourself"
+            f"{item.message}: this switches a rule off since {accepted.where}. Switching a "
+            "rule off is the user's decision: undo the change and fix the findings, or stop "
+            "and ask the user, quoting this line and your reason; do not commit it yourself"
+            f"{after}"
         )
         found.append(
             policy_finding(
@@ -248,9 +251,8 @@ def accepted_policy(root: Path, explicit: Path | None) -> AcceptedResult:
         return AcceptedResult((), {**coverage, "status": STATUS_DISABLED, "reason": disabled})
     if accepted.config is None:
         return _unknown(root, working, accepted, coverage, str(settings["rule_switching_severity"]))
-    findings = _findings(
-        root, working, accepted.config, accepted.where, str(settings["rule_switching_severity"])
-    )
+    severity = str(settings["rule_switching_severity"])
+    findings = _findings(root, working, accepted.config, accepted, severity)
     return AcceptedResult(fingerprinted(findings), coverage)
 
 

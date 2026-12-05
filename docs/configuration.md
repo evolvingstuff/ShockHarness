@@ -647,9 +647,13 @@ base of `HEAD` and `origin/HEAD`, else at `HEAD`, else (no commit yet, or that
 revision has no ShockHarness configuration) what `shockharness init` writes for
 the configured profile. Each rule switched off is a `VERIFY003` finding at
 `rule_switching_severity`, the stricter of the working and accepted values;
-committing the change (on a branch, merging it) accepts it. In `diff` and `gate
---base` the same changes since the base revision get that severity too, so with
-the default `"error"` a pull request that switches a rule off fails. Outside a
+committing the change (on a branch, merging it) accepts it. On a branch the
+finding says so: committing there does not clear it, and it is reported until the
+change is on `origin/HEAD`. In `diff` and `gate --base` the same changes since the
+base revision get that severity too, so with the default `"error"` a pull request
+that switches a rule off fails. A base revision with no ShockHarness configuration
+(the change adopts ShockHarness) is held to what `init` writes for the head's
+profile, as `check` does, so the test exemption `init` writes is not reported. Outside a
 git repository nothing can be accepted, so nothing is compared;
 `coverage.accepted_configuration` and a `VERIFY003:` line in the text report say
 what was compared or why not. `shockharness init` (and `skills install` in a

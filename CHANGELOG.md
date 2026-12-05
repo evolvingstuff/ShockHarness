@@ -5,6 +5,24 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
 
 ## [Unreleased]
 
+### Fixed
+- **`init` added the skills pointer line twice when `AGENTS.md` is a link to `CLAUDE.md`**
+  (or the other way round): each agent's line names its own skills directory, so the second
+  agent did not see the first one's. The line is now added once, and the second agent's entry
+  says the file already points at the same skills.
+- **A change adopting ShockHarness failed `gate --base` on the test exemption `init`
+  writes.** A base revision with no configuration was compared as the bare defaults, so the
+  exemption (`MAGIC001` and `DEF001` off for tests) was a rule switched off. It is now held to
+  what `init` writes for the head's profile, as `check` already was; exclusions and other
+  loosenings the change adds are still errors.
+
+### Changed
+- **VERIFY003 in `check` and the edit hook says when committing will not clear it.** On a
+  branch, the accepted configuration is the merge base with `origin/HEAD`, so a rule switched
+  off stays reported until the change is on that branch (merged or pushed there). The message
+  now says so, instead of leaving a person who has accepted and committed the change to wonder
+  why the finding is still there.
+
 ## [0.34.0] - 2026-12-02
 
 One new Python rule, PROCESS002: a program that starts itself again from `sys.executable`

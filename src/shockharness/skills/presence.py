@@ -108,16 +108,43 @@ def missing_skills_notices(project: Path, home: Path) -> list[str]:
     ]
 
 
+def pointer_shared(other: KnownAgent) -> str:
+    return (
+        f"kept: it is the same file as {other.instructions}, whose line already points at "
+        f"the same skills in {other.skills_dir}"
+    )
+
+
+def _sharing_agents(
+    project: Path, path: Path, data: bytes, known: KnownAgent
+) -> list[KnownAgent]:
+    """The other agents whose instruction file is this very file (one links to the other,
+    as an ``AGENTS.md`` linked to ``CLAUDE.md``) and whose pointer line is already in it.
+    The skills are the same in every agent's directory, so that one line serves both."""
+    return [
+        other
+        for other in KNOWN_AGENTS
+        if other.agent != known.agent
+        and other.skills_dir.encode("utf-8") in data
+        and (project / other.instructions).resolve() == path.resolve()
+    ]
+
+
 def add_pointer(project: Path, known: KnownAgent) -> tuple[Path, str]:
     """Append the pointer line to the agent's instruction file (created when absent),
-    unless the file already names the skills directory. The skills are discovered
-    without it; the line tells the agent to read the matching one before it writes."""
+    unless the file already names the skills directory, or is another agent's
+    instruction file through a link and already has that agent's line. The skills are
+    discovered without it; the line tells the agent to read the matching one before it
+    writes."""
     path = project / known.instructions
     data = b""
     if path.is_file():
         data = read_bytes(path)
     if known.skills_dir.encode("utf-8") in data:
         return path, POINTER_PRESENT
+    sharing = _sharing_agents(project, path, data, known)
+    if len(sharing) > 0:
+        return path, pointer_shared(sharing[0])
     separator = b""
     if len(data) > 0:
         separator = b"\n\n"

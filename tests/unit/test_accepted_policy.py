@@ -78,6 +78,7 @@ def test_a_rule_switched_off_since_head_is_an_error_until_committed(empty_root: 
     assert any(m.startswith("overrides[0] disables EXC001 for a.py") for m in found)
     assert any("boundaries[1] approves catching OSError in src/**" in m for m in found)
     assert all("since HEAD (" in m and "do not commit it yourself" in m for m in found)
+    assert not any("on this branch" in m for m in found)
     assert result.coverage["status"] == "compared"
     commit_all(empty_root, "accepted by a person", LATER, EMAIL)
     assert messages(empty_root) == []
@@ -92,6 +93,7 @@ def test_a_branch_is_compared_with_its_merge_base_with_origin_head(empty_root: P
     commit_all(empty_root, "committed on the branch", LATER, EMAIL)
     found = messages(empty_root)
     assert len(found) == 1 and "since the merge base with origin/HEAD (" in found[0]
+    assert "committing it on this branch does not clear it" in found[0]
 
 
 def test_lowering_the_rule_switching_severity_is_itself_reported_as_an_error(
@@ -170,6 +172,28 @@ def test_gate_fails_on_a_committed_rule_switch(
     assert code == 1
     switched = [f for f in data["findings"] if f["rule_id"] == "VERIFY003"]
     assert [f["severity"] for f in switched] == ["error"]
+
+
+def test_gate_holds_an_adopting_change_to_what_init_writes(
+    empty_root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    init_repo(empty_root)
+    (empty_root / "a.py").write_text("def f(x: int) -> int:\n    return x\n", encoding="utf-8")
+    commit_all(empty_root, "before ShockHarness", DATE, EMAIL)
+    base = git(empty_root, "rev-parse", "HEAD").strip()
+    written = render_profile_config_toml("strict").replace(
+        "exclude = [", 'exclude = ["gen/**", ', 1
+    )
+    (empty_root / CONFIG).write_text(written, encoding="utf-8")
+    commit_all(empty_root, "adopt ShockHarness", LATER, EMAIL)
+    args = ["gate", "--base", base, "--head", "HEAD", "--root", str(empty_root), "--format", "json"]
+    code = main(args)
+    data = json.loads(capsys.readouterr().out)
+    assert code == 1
+    switched = [f["message"] for f in data["findings"] if f["rule_id"] == "VERIFY003"]
+    assert len(switched) == 1  # the exclusion the change added, not the test exemption
+    assert "exclude now also lists 'gen/**'" in switched[0]
+    assert "what `shockharness init` writes for the strict profile (base " in switched[0]
 
 
 def test_the_hook_feeds_a_changed_configuration_back_once(empty_root: Path) -> None:
