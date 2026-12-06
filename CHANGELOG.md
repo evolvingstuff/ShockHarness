@@ -5,6 +5,14 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
 
 ## [Unreleased]
 
+### Added
+- **The behavior suite's overlap meta test** (`evals/behavior/overlap.py`) checks whether
+  the skills carry a case's specifics, so that an agent could pass the case by recognising
+  it. It has a mechanical pass (shared code with case-specific names or literals, and
+  written-out known evasions) and an optional judge pass whose quotes are checked against
+  the files. `--calibrate` tests it on a made-up case. This is not part of the installed
+  package.
+
 ## [0.35.0] - 2026-12-05
 
 Two fixes for projects adopting ShockHarness, and a clearer VERIFY003 message on branches.

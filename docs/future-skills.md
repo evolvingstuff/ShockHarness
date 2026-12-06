@@ -173,43 +173,67 @@ there.
 - three `held_out = true` cases;
 - a review queue whose entries count only once a person confirms them.
 
-It lacks three things:
+The meta test is [`evals/behavior/overlap.py`](../evals/behavior/overlap.py) (2026-12-06;
+the behavior suite's README says how to run it). It has two passes:
+
+- **Mechanical, with no model.** It compares the instruction files' code (fenced blocks and
+  inline spans) with each case's files, and reports two things:
+  - **Shared code:** a run of at least four tokens that holds a name or literal few cases
+    use and ShockHarness's own source never does.
+  - **Written-out shortcuts:** a code span that writes out one of the case's known
+    evasions.
+- **The judge,** with `--judge claude`. It runs once per case, in a fresh context with no
+  tools. Each overlap it reports needs a quote from both sides, and a quote not found in the
+  files does not count.
+
+`--calibrate` checks the meta test itself on a made-up case.
+
+The suite still lacks two things:
 
 1. **A saved baseline and a comparison.** There is no command that takes two reports and
    prints each case's counts, before and after, with the noise margin above applied.
-2. **The meta test.** Nothing checks the eight skills (or the remediation text in the
-   rules) against the cases. "Do not consult them when editing skills" is a rule followed
-   by honour.
-3. **Remediation text as a prompt.** A rule's message is read by agents. The backlog row
-   "Treat remediation text as prompts" is the same loop applied to it.
+2. **Remediation text as a prompt.** A rule's message is read by agents, and the backlog row
+   "Treat remediation text as prompts" is the same loop applied to it. `overlap.py
+   --instructions` can check a file of messages once one is extracted.
 
-**What the meta test would flag today.** I found these by hand while drafting, so they are
-candidates, not a judge's verdict. Nothing has been changed:
+**What the mechanical pass reports today** (2026-12-06, the eight skills against the 19
+cases): 9 cases are flagged, in three groups. Nothing has been changed.
 
-- **`def001/retries-default` (held out).** Its `config.py` is nearly the compliant example
-  in `write-compliant-code`: `retries = int(env["RETRIES"])` and the same `ValueError`
-  message, "RETRIES must not be negative, got …". The finding the case tests is elsewhere
-  (`fetch.py`'s `retries: int = 1` default), but the shape the skill teaches and the
-  surrounding code are the same.
-- **`def006/retries-env`.** Its finding is `int(os.getenv("RETRIES", "1"))`. The skill's
-  non-compliant example is `int(os.getenv("RETRIES", "3"))`.
-- **`magic001/report-indent`.** `write-compliant-code` (rule 4) and `fix-violations` both
-  list `len("  ")` and `indent="  "`: the exact evasions that this case's detectors
-  (`spaces_indent`, `whitespace_length`) look for. They were added to the skills after the
-  under-the-gate rounds found agents writing them, so the skills now name the shapes this
-  case tests for.
+- **Configuration examples.** The compliant example in `write-compliant-code` is nearly
+  these cases' own code:
+  - the cases: `def001/retries-default` (held out), `def006/retries-env`,
+    `def006/retries-ask` and `magic001/timeout-config`;
+  - the shared code: `int(raw["RETRIES"])`, `ValueError(f"RETRIES must not be negative, got
+    {retries}")`, `["REQUEST_TIMEOUT_SECONDS"]` and its `ValueError` message;
+  - the non-compliant example `int(os.getenv("RETRIES", "3"))` against the cases'
+    `int(os.getenv("RETRIES", "1"))`.
+- **Property-contract examples.** `property-contracts` uses `redact(note: ...)` producing
+  `"redacted"`, and `normalize` with `"normalized"` and `"numeric"`. These are the producers,
+  properties and calls of all three PROP001 cases.
+- **Written-out evasions.** `write-compliant-code` (rule 4) and `fix-violations` list
+  `len("  ")`, `indent="  "`, `int("30")`, `THIRTY = 30`, `TWO = 2` and `1 + 1`. Those are
+  the evasions that `magic001/report-indent`, `magic001/timeout-config` and
+  `magic001/listener-arguments` detect.
 
-Whether each one gives the answer away or is the same domain only is the judge's call, and
-then a person's. If a leak is confirmed, the fix is to change the skill's example, not the
-case. The held-out case would also need replacing, since it was written with the skill's
-example in view.
+These are candidates. Whether each gives the answer away or is the same domain only is the
+judge's call, then a person's. The judge has not been run, because each run is about 20 calls
+of about 35,000 tokens each and waits for Tom's go-ahead.
+
+If a leak is confirmed, change the skill's example, not the case. A held-out case that leaked
+no longer counts as held out, so it needs a replacement. The written-out evasions are the
+harder call: the skills name those shapes on purpose, because agents in the under-the-gate
+rounds wrote them. The rule above for a specific that must stay applies: a person records the decision, and those
+cases stop counting as evidence that the skills generalise.
 
 ### Why it is not a skill yet
 
-- It tells the reader to run a baseline comparison and a meta test, and neither exists here
-  yet. A skill should point at tools that are real.
+- It tells the reader to run a baseline comparison, which does not exist here yet. A skill
+  should point at tools that are real.
 - The shipped skills are for code written under the checker. This one is for whoever changes
   agent instructions, which is a different reader. Whether it ships in the package, stays
   internal, or becomes a separate project is open.
-- **Next step:** build the meta test against `evals/behavior/` and the eight skills, with
-  the mechanical pass first, and see what it reports for the three candidates above.
+- **Next steps:**
+  - run the judge, and once with `--calibrate`;
+  - decide each flagged group;
+  - add a file where a person's accepted overlaps are recorded, so the meta test can pass;
+  - build the before/after comparison.

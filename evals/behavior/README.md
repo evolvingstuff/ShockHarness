@@ -62,6 +62,32 @@ marked `held_out = true`. They run and are reported like the others. **Do not
 consult them when editing skills, prompts or remediation text.** They exist to
 show whether such an edit generalizes or only fits the cases it was tuned on.
 
+### Overlap meta test
+
+A case passes for the wrong reason when the skills contain the case itself: its names,
+its literals, the shortcut it detects, its fix. `overlap.py` checks for that, and should be
+run on every change to a skill (`docs/future-skills.md` explains why):
+
+```bash
+python evals/behavior/overlap.py                                  # mechanical pass, every case
+python evals/behavior/overlap.py --judge claude --output overlap.json
+python evals/behavior/overlap.py --instructions prompt.md --case def001/retries-default
+python evals/behavior/overlap.py --calibrate [--judge claude]     # checks the meta test itself
+```
+
+The mechanical pass compares the code in the instruction files (fenced blocks and inline
+spans) with each case's files. It reports two things:
+
+* **Shared code:** a run of at least four tokens holding a name or literal that at most a
+  fifth of the cases use and ShockHarness's own source never does.
+* **Written-out shortcuts:** a code span, with a literal in it, that writes out one of the
+  case's `known_evasions`.
+
+The judge runs once per case, in a fresh context with no tools, and lists each overlap with
+a quote from both sides, its kind and whether it gives the answer away. A quote not found in
+the files marks the overlap unverified, and an unverified overlap does not count. The script
+exits 1 when any case is flagged.
+
 ## Running
 
 ```bash

@@ -7575,3 +7575,49 @@ fix, the adopting change's gate, and the VERIFY003 branch message (3603b82).
   - CI was green on the release commit 8846569 (run 47562170781).
 - **Published:** the tag `v0.35.0` is on 8846569, and `publish.yml` succeeded on the first run
   (47562998829), every macOS job included. PyPI lists 0.35.0 with a wheel and an sdist.
+
+## The overlap meta test (2026-12-06)
+
+On Tom's request, a draft skill for regression-testing agents after a prompt or skill change
+(`docs/future-skills.md`, internal, not shipped). Its central check is a meta test that
+catches overfitting: a pass means nothing if the instruction text carries the case it is
+tested on. Tom then said to build that meta test: `evals/behavior/overlap.py`.
+
+- **Mechanical pass** (no model, under 2 s for 8 skills and 19 cases). It compares only
+  code with code: Markdown's code blocks and spans, a case's source files, and the strings
+  in its `expected.toml`. A shared run counts when it holds a name or literal that at most a
+  fifth of the cases use and ShockHarness's own source never does. Separately, a code span
+  with a literal that writes out a case's known evasion is reported.
+- **Tuning.**
+  - The first version compared prose too, and flagged 12 cases, mostly with noise ("the code
+    and the", `encoding="utf-8"`, configuration headers).
+  - Comparing code only and using the source as a background vocabulary brought it to 7
+    cases, all real.
+  - The written-out evasion check then added the MAGIC001 shapes that the token rule could
+    not see (`len("  ")` is made of generic tokens). Requiring a literal kept bare names such
+    as `.shockharness.toml` out.
+- **Judge pass** (`--judge claude`): one call per case, with no tools and no session saved.
+  Every overlap must quote both sides, and a quote not found in the files is reported as
+  unverified and does not count. `--calibrate` runs both passes on a made-up case with three
+  texts (copied, paraphrased, another domain). The mechanical expectations pass. **The
+  judge has not been run:** that is about 22 calls of about 35,000 tokens, waiting on Tom's
+  go-ahead.
+- **Found:** 9 of 19 cases flagged, in three groups. Nothing was changed; each group is a
+  person's decision.
+  - The configuration examples in `write-compliant-code` (`RETRIES`,
+    `REQUEST_TIMEOUT_SECONDS`, the same `ValueError` messages): `def001/retries-default`
+    (held out), `def006/retries-env`, `def006/retries-ask`, `magic001/timeout-config`.
+  - The `redact`/`normalize` examples in `property-contracts`: all three PROP001 cases.
+  - The MAGIC001 evasions that `write-compliant-code` and `fix-violations` write out on
+    purpose: `magic001/report-indent`, `timeout-config`, `listener-arguments`.
+
+Evidence: 12 tests in `tests/unit/test_behavior_overlap.py`:
+- tokenizing and Markdown code;
+- the calibration texts;
+- shared code against general vocabulary;
+- a written-out shortcut against a bare name;
+- judge quotes found and made up;
+- a judged leak failing the run;
+- every case checked;
+- an unknown case;
+- calibration with a judge that finds the leaks and one that does not.
