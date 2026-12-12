@@ -9,7 +9,7 @@ Layout under the cache directory::
 
 
 The index header names the tool version, the effective configuration digest and
-the host (interpreter and JavaScript grammar) the entries were produced with; any
+the host (interpreter, parser core and grammars) the entries were produced with; any
 difference invalidates every entry. An entry carries that header again plus the
 language and the SHA-256 of the file's bytes; a lookup is a hit only when every
 part of the key is equal. Writes are atomic (temporary file in the same directory,
@@ -27,16 +27,17 @@ import hashlib
 import json
 import os
 import platform
+import re
 import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from importlib import metadata
 from pathlib import Path
 from typing import Any
 
 from shockharness.cache.codec import CacheEntryError
 from shockharness.config import CACHE_KEY, EffectiveConfig
 from shockharness.constants import CACHE_SCHEMA_VERSION, CACHE_SHARD_CHARS
-from shockharness.ir.javascript import PARSER_NAME as JAVASCRIPT_PARSER
 from shockharness.version import __version__
 
 INDEX_FILENAME = "index.json"
@@ -66,9 +67,79 @@ REASON_REVISION = "revision exports are always analyzed afresh"
 REASON_BASELINE = "baseline create never reads the cache"
 
 
+PARSER_PACKAGES = (
+    "tree-sitter",
+    "tree-sitter-javascript",
+    "tree-sitter-typescript",
+    "tree-sitter-c-sharp",
+    "tree-sitter-rust",
+)
+CACHE_ARTIFACT = re.compile(
+    r"(?:base/)?(?:CACHEDIR\.TAG|index\.json|contracts\.json|"
+    r"entries/[0-9a-f]{2}/[0-9a-f]{64}\.json|hook/(?:state\.json|runs\.jsonl))(?:\.[a-z0-9_]{8})?"
+)
+
+
 def host_label() -> str:
-    """The interpreter and grammar the parse facts depend on; part of every key."""
-    return f"{platform.python_implementation()} {platform.python_version()}; {JAVASCRIPT_PARSER}"
+    """Invalidate cached facts when the interpreter or any parser changes."""
+    host = f"{platform.python_implementation()} {platform.python_version()}"
+    return "; ".join([host, *(f"{name} {metadata.version(name)}" for name in PARSER_PACKAGES)])
+
+
+def owns_directory(directory: Path) -> bool:
+    return _ownership_issue(directory) is None
+
+
+def _ownership_issue(directory: Path) -> str | None:
+    tag = directory / TAG_FILENAME
+    if directory.is_symlink() or tag.is_symlink() or not tag.is_file():
+        return f"missing or linked cache marker {tag}"
+    try:
+        marker = tag.read_bytes()
+    except OSError as exc:
+        return f"cannot read cache marker {tag} ({exc})"
+    if marker != TAG_CONTENT.encode("utf-8"):
+        return f"unrecognized cache marker {tag}"
+    return None
+
+
+def _claim_empty(directory: Path) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    if directory.is_symlink() or any(directory.iterdir()):
+        return
+    # An exclusive create cannot replace someone else's marker, including a link.
+    with (directory / TAG_FILENAME).open("xb") as stream:
+        stream.write(TAG_CONTENT.encode("utf-8"))
+
+
+def claim_directory(directory: Path, problems: list[str]) -> bool:
+    """Only an empty directory or our own existing cache can be used for storage."""
+    if owns_directory(directory):
+        return True
+    try:
+        _claim_empty(directory)
+    except OSError as exc:
+        if owns_directory(directory):
+            return True  # another writer claimed it
+        problems.append(f"cache directory {directory} could not be created ({exc})")
+        return False
+    issue = _ownership_issue(directory)
+    if issue is None:
+        return True
+    problems.append(f"refusing to use unowned or linked cache directory {directory} ({issue})")
+    return False
+
+
+def linked_path(directory: Path, path: Path) -> bool:
+    """Check the cache root and each component, including broken links."""
+    current = directory
+    if current.is_symlink():
+        return True
+    for part in path.relative_to(directory).parts:
+        current = current / part
+        if current.is_symlink():
+            return True
+    return False
 
 
 def cache_directory(root: Path, config: EffectiveConfig) -> Path:
@@ -129,6 +200,7 @@ class FileCache:
         }
         self.counters = _Counters(0, 0, 0, 0, [])
         self.writable = False
+        self.rebuilding = False
         self.contracts = CONTRACTS_OFF
         self.contracts_reused = 0
         self.contracts_files = 0
@@ -136,7 +208,14 @@ class FileCache:
     # --- opening -----------------------------------------------------------------------
 
     def open(self) -> None:
+        self.writable = False
+        self.rebuilding = False
+        if not claim_directory(self.directory, self.counters.problems):
+            self.counters.errors += 1
+            return
         index = self.directory / INDEX_FILENAME
+        if not self._safe(index):
+            return
         if not index.is_file():
             self._initialize()  # a new cache directory
             return
@@ -156,34 +235,16 @@ class FileCache:
         self.writable = True
 
     def _initialize(self) -> None:
-        """Discard every entry and write a fresh index for the current header."""
-        self.counters.invalidated += self._remove_entries()
-        if not self._write_atomic(self.directory / TAG_FILENAME, TAG_CONTENT.encode("utf-8")):
-            return
+        """Invalidate logically. Never enumerate or unlink files in a configured path."""
+        self.rebuilding = True
         payload = json.dumps(self.header, indent=1, sort_keys=True).encode("utf-8")
-        if not self._write_atomic(self.directory / INDEX_FILENAME, payload):
-            return
-        self.writable = True
+        self.writable = self._write_atomic(self.directory / INDEX_FILENAME, payload)
 
-    def _remove_entries(self) -> int:
-        entries = self.directory / ENTRIES_DIRNAME
-        if not entries.is_dir():
-            return 0
-        removed = 0
-        for shard in sorted(entries.iterdir()):
-            if not shard.is_dir():
-                continue
-            for entry in sorted(shard.iterdir()):
-                # Boundary (declared in .shockharness.toml): deleting a stale cache entry.
-                try:
-                    entry.unlink()
-                except OSError as exc:
-                    self.counters.problem(
-                        f"stale cache entry {entry.name} could not be removed: {exc}"
-                    )
-                    continue
-                removed += 1
-        return removed
+    def _safe(self, path: Path) -> bool:
+        if linked_path(self.directory, path):
+            self.counters.problem(f"refusing to follow a link in cache path {path}")
+            return False
+        return True
 
     # --- per-file ------------------------------------------------------------------------
 
@@ -193,6 +254,14 @@ class FileCache:
 
     def _key(self, language: str, content: bytes) -> dict[str, str]:
         return {**self.header, "language": language, "content": _sha256(content)}
+
+    def _can_reuse(self, path: Path) -> bool:
+        if not self.writable or not self._safe(path) or not path.is_file():
+            return False
+        if self.rebuilding:
+            self.counters.invalidated += 1
+            return False
+        return True
 
     def lookup(
         self,
@@ -204,7 +273,7 @@ class FileCache:
         """The decoded entry for ``relative_path`` when its key matches, else ``None``
         (a miss, an invalidated entry, or a counted and described problem)."""
         path = self._entry_path(relative_path)
-        if not path.is_file():
+        if not self._can_reuse(path):
             self.counters.misses += 1
             return None
         document = self._read_json(path, f"the cache entry for {relative_path}")
@@ -249,7 +318,7 @@ class FileCache:
         header) matches; ``None`` otherwise. The caller checks each file's entry."""
         self.contracts = CONTRACTS_MISS
         path = self.directory / CONTRACTS_FILENAME
-        if not path.is_file():
+        if not self.writable or self.rebuilding or not self._safe(path) or not path.is_file():
             return None
         document = self._read_json(path, "the property-contracts entry")
         if document is None:
@@ -311,6 +380,8 @@ class FileCache:
 
     def _write_atomic(self, path: Path, payload: bytes) -> bool:
         """Write ``payload`` to ``path`` through a temporary file in the same directory."""
+        if not self._safe(path):
+            return False
         # Boundary (declared in .shockharness.toml): writing into the cache directory.
         try:
             path.parent.mkdir(parents=True, exist_ok=True)

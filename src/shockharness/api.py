@@ -15,6 +15,7 @@ from shockharness import gate as gate_module
 from shockharness.analysis import (
     CACHE_BYPASSED,
     AnalysisOptions,
+    AnalysisOutcome,
     FileResult,
     analyze_files,
     analyze_text,
@@ -30,12 +31,13 @@ from shockharness.cache.store import (
     cache_settings,
     open_cache,
 )
-from shockharness.config import EffectiveConfig, load_config
+from shockharness.config import EffectiveConfig, load_config, protected_gate
 from shockharness.contracts.references import reference_issues
-from shockharness.discovery import discover
+from shockharness.discovery import DiscoveryResult, discover
 from shockharness.errors import ConfigError, UsageError
+from shockharness.findings import Finding
 from shockharness.gate import NO_REGRESSIONS, GateResult
-from shockharness.gating.baseline import Baseline
+from shockharness.gating.baseline import Baseline, unmarked
 from shockharness.gating.baseline import apply_baseline as apply_baseline_fingerprints
 from shockharness.history.hotspots import collect_history
 from shockharness.report import (
@@ -47,7 +49,7 @@ from shockharness.report import (
 )
 from shockharness.roles import FILE_ROLES_KEY, role_classifier
 from shockharness.rules import registry
-from shockharness.rules.accepted_policy import accepted_policy
+from shockharness.rules.accepted_policy import AcceptedResult, accepted_policy
 from shockharness.rules.boundary_usage import unused_boundary_findings
 from shockharness.rules.policy_integrity import fingerprinted, policy_attempt_findings
 from shockharness.rules.property_registrations import predicate_findings
@@ -90,22 +92,52 @@ def analyze_paths(
     check_contract_references(root, config)
     discovery = discover(root, list(paths), config)
     cache, cache_coverage = open_run_cache(root, config, options)
-    outcome = analyze_files(discovery.files, config, options, cache)
+    return analyze_tree(
+        root, discovery, config, options, cache, cache_coverage, started, include_attempts=True
+    )[0]
+
+
+def analyze_tree(
+    root: Path,
+    discovery: DiscoveryResult,
+    config: EffectiveConfig,
+    options: AnalysisOptions,
+    cache: FileCache | None,
+    cache_coverage: dict[str, Any],
+    started: float,
+    *,
+    include_attempts: bool,
+) -> tuple[Report, AnalysisOutcome]:
+    """One pipeline for a checkout or an exported tree. Revision comparisons add
+    policy attempts once, with the stricter verification settings, after both scans."""
+    tree_config = replace(config, root=root)
+    # Anchor configuration findings to the exported file when one exists. The
+    # selected policy still comes from the caller, never the tree being checked.
+    source = Path(config.source.path).resolve()
+    if root != config.root and source.is_relative_to(config.root.resolve()):
+        anchor = root / source.relative_to(config.root.resolve())
+        tree_config = replace(tree_config, source=replace(config.source, path=str(anchor)))
+    outcome = analyze_files(discovery.files, tree_config, options, cache)
     if cache is not None:
         cache_coverage = cache.coverage()
     files = with_unsupported_sources(outcome.files, discovery, config)
     # VERIFY003 for repository keys that tried to loosen the --policy file (H2 part 2):
     # the only verification finding a run without a base revision can produce.
-    attempts = (
-        *fingerprinted(policy_attempt_findings(config, root, config.section(VERIFICATION_SECTION))),
+    attempts: tuple[Finding, ...] = ()
+    if include_attempts:
+        attempts = fingerprinted(
+            policy_attempt_findings(config, root, config.section(VERIFICATION_SECTION))
+        )
+    extra = (
+        *attempts,
         # EXC005: a declared boundary that no catch in its files uses.
-        *unused_boundary_findings(outcome.catches, root, config),
+        *unused_boundary_findings(outcome.catches, root, tree_config),
         # PROP005: a verify-level catalog whose registration module misses predicates.
-        *predicate_findings(root, config),
+        *predicate_findings(root, tree_config),
     )
     classifier = role_classifier(config.values[FILE_ROLES_KEY])
-    attempt_roles = {f.path: classifier.classify(f.path).role for f in attempts}
-    findings = [*(f for result in files for f in result.findings), *attempts]
+    extra_roles = {f.path: classifier.classify(f.path).role for f in extra}
+    findings = [*(f for result in files for f in result.findings), *extra]
     verdict = gate_module.evaluate(findings, files, config, None, NO_REGRESSIONS)
     elapsed = time.perf_counter() - started
     return build_report(
@@ -116,9 +148,9 @@ def analyze_paths(
         outcome.metrics,
         elapsed,
         cache_coverage,
-        attempts,
-        attempt_roles,
-    )
+        extra,
+        extra_roles,
+    ), outcome
 
 
 def check_contract_references(root: Path, config: EffectiveConfig) -> None:
@@ -153,6 +185,7 @@ def apply_baseline(report: Report, baseline: Baseline, config: EffectiveConfig) 
     ``gates.legacy`` decides what a match means: ``baseline`` (counted, never fails),
     ``ignore`` (not counted), ``fail`` (the baseline is recorded but not applied).
     """
+    config = protected_gate(config, report.accepted)
     marked, application = apply_baseline_fingerprints(
         report.findings, baseline, config.values["gates"]["legacy"], config.digest
     )
@@ -163,8 +196,13 @@ def apply_baseline(report: Report, baseline: Baseline, config: EffectiveConfig) 
 def evaluate_gate(report: Report, baseline: Baseline | None, config: EffectiveConfig) -> GateResult:
     """Re-evaluate a report's gate under ``config``, optionally against ``baseline``."""
     if baseline is None:
+        config = protected_gate(config, report.accepted)
         return gate_module.evaluate(
-            list(report.findings), list(report.files), config, None, NO_REGRESSIONS
+            unmarked(report.findings),
+            list(report.files),
+            config,
+            None,
+            NO_REGRESSIONS,
         )
     if not isinstance(baseline, Baseline):
         raise UsageError(
@@ -189,6 +227,23 @@ def with_accepted_policy(
     ``coverage.accepted_configuration`` says what was compared, or why nothing was.
     """
     result = accepted_policy(root, explicit)
+    return _add_accepted(report, result, protected_gate(config, result.floor))
+
+
+def checked_paths(
+    paths: Sequence[Path],
+    root: Path,
+    explicit: Path | None,
+    config: EffectiveConfig,
+    options: AnalysisOptions,
+) -> Report:
+    """Enforce the accepted gate before discovery statuses and the verdict are computed."""
+    result = accepted_policy(root, explicit)
+    effective = protected_gate(config, result.floor)
+    return _add_accepted(analyze_paths(paths, root, effective, options), result, effective)
+
+
+def _add_accepted(report: Report, result: AcceptedResult, config: EffectiveConfig) -> Report:
     findings = [*report.findings, *result.findings]
     verdict = gate_module.evaluate(findings, list(report.files), config, None, NO_REGRESSIONS)
     rebuilt = rebuild_with_findings(report, findings, verdict)
@@ -199,6 +254,8 @@ def with_accepted_policy(
     }
     return replace(
         rebuilt,
+        config=config,
+        accepted=result.floor,
         coverage={**report.coverage, ACCEPTED_COVERAGE: result.coverage},
         execution_summary=execution_summary(rebuilt.files, rebuilt.findings),
         summary=build_summary(rebuilt.files, rebuilt.findings, report.metrics, roles),

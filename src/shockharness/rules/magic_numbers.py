@@ -121,6 +121,7 @@ def run_magic001(
                 suppression=None,
                 fingerprint=None,
                 baseline=None,
+                occurrence=None,
             )
         )
     return findings
@@ -148,6 +149,7 @@ def _magic004_finding(
         suppression=None,
         fingerprint=None,
         baseline=None,
+        occurrence=None,
     )
 
 
@@ -194,6 +196,7 @@ def _magic005_finding(
         suppression=None,
         fingerprint=None,
         baseline=None,
+        occurrence=None,
     )
 
 

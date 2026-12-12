@@ -20,13 +20,8 @@ from pathlib import Path
 from typing import Any
 
 from shockharness import gate as gate_module
-from shockharness.analysis import (
-    AnalysisOptions,
-    AnalysisOutcome,
-    analyze_files,
-    with_unsupported_sources,
-)
-from shockharness.api import open_run_cache
+from shockharness.analysis import AnalysisOptions
+from shockharness.api import analyze_tree, check_contract_references, open_run_cache
 from shockharness.cache.store import (
     REASON_REVISION,
     STATUS_BYPASSED,
@@ -36,12 +31,12 @@ from shockharness.cache.store import (
     cache_settings,
 )
 from shockharness.complexity.regressions import abstraction_displacement, complexity_regressions
-from shockharness.config import EffectiveConfig
+from shockharness.config import EffectiveConfig, protected_gate
 from shockharness.constants import REPORT_SCHEMA_VERSION
-from shockharness.discovery import DiscoveryResult, discover
+from shockharness.discovery import discover
 from shockharness.errors import UsageError
 from shockharness.findings import Finding
-from shockharness.gate import NO_REGRESSIONS, GateResult
+from shockharness.gate import GateResult
 from shockharness.gating.baseline import SOURCE_BASE_REVISION, apply_fingerprints
 from shockharness.history.git import (
     RepositoryLocation,
@@ -53,7 +48,6 @@ from shockharness.history.git import resolve_commit as git_resolve_commit
 from shockharness.report import (
     VERIFICATION_COVERAGE,
     Report,
-    build_report,
     build_summary,
     config_block,
     execution_summary,
@@ -235,33 +229,26 @@ def analyze_revision(
             where = "." if location.prefix == "" else location.prefix
             raise UsageError(f"the analysis root ({where}) does not exist at {ref}", ref)
         discovery = discover(export_root, [export_root], config)
-        outcome = analyze_files(discovery.files, config, options, cache)
+        # A new catalog can refer to producers introduced in this change. Validate
+        # the candidate, while still comparing the base under the same catalog.
+        if is_head:
+            check_contract_references(export_root, config)
+        coverage = cache_coverage_without_cache(
+            STATUS_BYPASSED, str(cache_settings(config)["directory"]), REASON_REVISION
+        )
+        report, outcome = analyze_tree(
+            export_root,
+            discovery,
+            config,
+            options,
+            cache,
+            coverage,
+            started,
+            include_attempts=False,
+        )
         policy = take_snapshot(export_root, Path(exported), location.prefix, base_config, is_head)
-    coverage = cache_coverage_without_cache(
-        STATUS_BYPASSED, str(cache_settings(config)["directory"]), REASON_REVISION
-    )
-    if cache is not None:
-        coverage = cache.coverage()
-    report = _tree_report(discovery, outcome, config, started, coverage)
     return Revision(
         ref=ref, commit=commit, report=report, verification=outcome.verification, policy=policy
-    )
-
-
-def _tree_report(
-    discovery: DiscoveryResult,
-    outcome: AnalysisOutcome,
-    config: EffectiveConfig,
-    started: float,
-    cache_coverage: dict[str, Any],
-) -> Report:
-    """One analyzed tree's report, gated on its own (the diff gates it again)."""
-    files = with_unsupported_sources(outcome.files, discovery, config)
-    findings = [f for result in files for f in result.findings]
-    verdict = gate_module.evaluate(findings, files, config, None, NO_REGRESSIONS)
-    elapsed = time.perf_counter() - started
-    return build_report(
-        files, discovery, config, verdict, outcome.metrics, elapsed, cache_coverage, (), {}
     )
 
 
@@ -286,6 +273,8 @@ def open_tree_caches(root: Path, config: EffectiveConfig, options: AnalysisOptio
     head, coverage = open_run_cache(root, config, options)
     if head is None:
         return TreeCaches(None, None, coverage)
+    if not head.writable:
+        return TreeCaches(head, None, coverage)
     configured = f"{cache_settings(config)['directory']}/{BASE_CACHE_DIRECTORY}"
     base = FileCache(
         cache_directory(root, config) / BASE_CACHE_DIRECTORY, configured, config.digest
@@ -308,12 +297,18 @@ def analyze_working_tree(
     commit = resolve_commit(root, "HEAD")
     started = time.perf_counter()
     discovery = discover(root, [root], config)
-    outcome = analyze_files(discovery.files, config, options, caches.head)
+    check_contract_references(root, config)
+    report, outcome = analyze_tree(
+        root,
+        discovery,
+        config,
+        options,
+        caches.head,
+        caches.coverage,
+        started,
+        include_attempts=False,
+    )
     policy = take_snapshot(root, location.toplevel, location.prefix, base_config, is_head=True)
-    coverage = caches.coverage
-    if caches.head is not None:
-        coverage = caches.head.coverage()
-    report = _tree_report(discovery, outcome, config, started, coverage)
     return Revision(
         ref=WORKING_TREE,
         commit=commit,
@@ -354,7 +349,7 @@ def with_verification(report: Report, result: VerificationResult) -> Report:
     analyzed = {file.path for file in report.files}
     classifier = role_classifier(report.config.values[FILE_ROLES_KEY])
     extra_roles = {
-        f.path: classifier.classify(f.path).role for f in result.findings if f.path not in analyzed
+        f.path: classifier.classify(f.path).role for f in findings if f.path not in analyzed
     }
     return replace(
         report,
@@ -430,6 +425,7 @@ def diff_revisions(
     base = analyze_revision(
         root, location, base_ref, config, options, None, is_head=False, cache=None
     )
+    config = protected_gate(config, base.policy.config)
     head = analyze_revision(
         root, location, head_ref, config, options, base.policy.config, is_head=True, cache=None
     )
@@ -447,6 +443,11 @@ def diff_working_tree(
     base = analyze_revision(
         root, location, base_ref, config, options, None, is_head=False, cache=caches.base
     )
+    effective = protected_gate(config, base.policy.config)
+    if effective.digest != config.digest:
+        head_cache, coverage = open_run_cache(root, effective, options)
+        caches = TreeCaches(head_cache, caches.base, coverage)
+    config = effective
     head = analyze_working_tree(root, location, config, options, base.policy.config, caches)
     return _compared(root, config, base, head, _renames(location, (base.commit,)))
 
@@ -474,7 +475,10 @@ def _compared(
         config.section(COMPLEXITY_SECTION),
     )
     verdict = gate_module.evaluate(marked, head.report.files, config, application, len(regressions))
-    head_marked = replace(head, report=rebuild_with_findings(head.report, marked, verdict))
+    marked_report = replace(
+        rebuild_with_findings(head.report, marked, verdict), accepted=base.policy.config
+    )
+    head_marked = replace(head, report=marked_report)
     return DiffReport(
         schema_version=REPORT_SCHEMA_VERSION,
         tool_version=__version__,

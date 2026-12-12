@@ -9,6 +9,7 @@ import pytest
 from shockharness.analysis import CACHE_CONFIGURED, AnalysisOptions
 from shockharness.api import analyze_paths, analyze_source, apply_baseline, evaluate_gate
 from shockharness.config import EffectiveConfig
+from shockharness.constants import FINGERPRINT_VERSION
 from shockharness.errors import UsageError
 from shockharness.gating.baseline import (
     Baseline,
@@ -228,7 +229,7 @@ def test_evaluate_gate_accepts_a_typed_baseline(
         (
             {
                 "schema_version": "1",
-                "fingerprint_version": "1",
+                "fingerprint_version": FINGERPRINT_VERSION,
                 "tool_version": "0",
                 "config_digest": "d",
                 "fingerprints": [{"fingerprint": "f"}],
@@ -238,7 +239,7 @@ def test_evaluate_gate_accepts_a_typed_baseline(
         (
             {
                 "schema_version": "1",
-                "fingerprint_version": "1",
+                "fingerprint_version": FINGERPRINT_VERSION,
                 "tool_version": "0",
                 "config_digest": "d",
                 "fingerprints": [
@@ -272,3 +273,28 @@ def test_unreadable_or_invalid_baseline_files(empty_root: Path) -> None:
     bad.write_bytes(b"\xff\xfe")
     with pytest.raises(UsageError, match="not valid UTF-8"):
         load_baseline(bad)
+
+
+def test_fingerprint_v1_requires_a_reviewed_rebuild():
+    with pytest.raises(UsageError, match="recreate the baseline"):
+        parse_baseline({"schema_version": "1", "fingerprint_version": "1"}, "legacy.json")
+
+
+def test_literal_spaces_are_significant_but_layout_is_not(strict_config):
+    original = 'def f(data):\n    return data.get("user", "a b")\n'
+    reformatted = 'def f(data):\n    return data.get(\n        "user",\n        "a b"\n    )\n'
+    before = fingerprints(original, strict_config)
+    assert before
+    assert fingerprints(reformatted, strict_config) == before
+    assert fingerprints(original.replace("a b", "ab"), strict_config) != before
+
+
+def test_same_excerpt_different_constructs_have_independent_occurrences(strict_config):
+    prefix = 'process("' + "x" * 150 + '", '
+    result = analyze_source(
+        prefix + "2)\n" + prefix + "3)\n" + prefix + "2)\n", "python", strict_config
+    )
+    baseline = build_baseline(result.findings, "test", strict_config.digest)
+    assert len({entry.evidence for entry in baseline.entries}) == 1
+    assert sorted(entry.occurrence for entry in baseline.entries) == [0, 0, 1]
+    assert len(baseline.fingerprints) == 3

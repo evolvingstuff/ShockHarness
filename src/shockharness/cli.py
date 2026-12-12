@@ -19,7 +19,7 @@ from shockharness.api import (
     analyze_paths,
     apply_baseline,
     check_contract_references,
-    with_accepted_policy,
+    checked_paths,
     with_history,
 )
 from shockharness.config import (
@@ -551,8 +551,8 @@ def _load_config(args: argparse.Namespace) -> EffectiveConfig:
 
 def _analyze_working_tree(args: argparse.Namespace) -> tuple[Report, EffectiveConfig]:
     config = _load_config(args)
-    report = analyze_paths(list(args.paths), args.root, config, _options(args))
-    report = with_accepted_policy(report, args.root, args.config, config)
+    report = checked_paths(list(args.paths), args.root, args.config, config, _options(args))
+    config = report.config
     if args.baseline is not None:
         report = apply_baseline(report, load_baseline(args.baseline), config)
     report = with_history(report, args.root, WORKING_TREE_REVISION, config)

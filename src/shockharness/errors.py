@@ -40,3 +40,7 @@ class UnsupportedFeatureError(UsageError):
     Raised instead of silently doing nothing, so callers never mistake a no-op
     for a result.
     """
+
+
+def traversal_error(error: OSError) -> None:
+    raise UsageError(f"could not enumerate directory: {error}", error.filename) from error

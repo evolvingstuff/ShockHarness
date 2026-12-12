@@ -53,7 +53,7 @@ from shockharness.contracts.incremental import Current, current_of, entry_for, r
 from shockharness.contracts.report import ContractFile
 from shockharness.discovery import DiscoveredFile, DiscoveryResult, discover
 from shockharness.findings import Finding
-from shockharness.gating.baseline import assign_fingerprints
+from shockharness.gating.baseline import source_fingerprints
 from shockharness.globs import GlobSet, compile_globset
 from shockharness.godot_project import load_godot_projects
 from shockharness.ir.csharp import extract_csharp_facts
@@ -907,7 +907,7 @@ def finish(pending: PendingFile, extra: Sequence[Finding], refusal: str | None) 
         supp002_enabled,
     )
     findings.sort(key=lambda f: f.sort_key())
-    findings = assign_fingerprints(findings)
+    findings = source_fingerprints(findings, pending.source)
     suppressions, _problems = parse_suppressions(pending.facts.comments)
     return _file_result(pending, tuple(sorted(applied)), tuple(findings), suppressions)
 

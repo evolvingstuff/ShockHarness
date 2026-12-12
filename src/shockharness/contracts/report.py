@@ -123,6 +123,7 @@ class Reporter:
             suppression=None,
             fingerprint=None,
             baseline=None,
+            occurrence=None,
         )
 
     def check(

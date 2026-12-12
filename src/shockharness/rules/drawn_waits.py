@@ -172,6 +172,7 @@ def _finding(file: DrawnFile, span: Span, message: str, severity: str, probable:
         suppression=None,
         fingerprint=None,
         baseline=None,
+        occurrence=None,
     )
 
 

@@ -193,6 +193,7 @@ def _finding(file: PositionFile, call: PositionCall, origin: str, severity: str)
         suppression=None,
         fingerprint=None,
         baseline=None,
+        occurrence=None,
     )
 
 

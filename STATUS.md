@@ -7621,3 +7621,75 @@ Evidence: 12 tests in `tests/unit/test_behavior_overlap.py`:
 - every case checked;
 - an unknown case;
 - calibration with a judge that finds the leaks and one that does not.
+
+## Gate reliability review (2026-12-12)
+
+Seven reproduced bugs on 4153761. The first ten regression cases all failed before
+the fixes. A disposable project lost unrelated files on cache initialization.
+Directory discovery silently skipped unreadable subtrees and directories configured
+as caches. A new warn policy approved itself. Truncated and multiline evidence hid
+changed findings. Revision gates missed removed predicates. Reapplying a baseline
+retained old matches.
+
+Cache writes now require directory ownership. Rebuilding uses logical invalidation.
+Discovery checks supported sources inside cache directories. The interpreter, core
+parser and all four grammar versions participate in every cache key. Both scan paths
+share the same tree analysis and retain stricter accepted verdict settings. Fingerprint
+version 2 uses full source context and stores the occurrence when assigning the digest.
+A baseline made under version 1 must be regenerated from the approved revision as
+described in docs/configuration.md. Changes elsewhere on a shared source line can
+still produce a new fingerprint.
+
+The first combined run exposed a missing role for configuration findings in the
+revision summary. The self-check also caught implicit defaults on new model fields
+and a fallback in the cache marker reader. After fixing these, the first working-tree
+comparison reported eight complexity regressions. Split directory traversal, cache
+eligibility and baseline annotations into smaller operations without changing thresholds.
+
+Local verification on macOS arm64, CPython 3.14.7. The sandbox initially blocked
+Hatchling in the isolated wheel build. The wheel test ran separately with network
+access. The CI matrix for other hosts and interpreters was not run locally.
+
+```text
+.venv/bin/ruff check src tests scripts evals
+  All checks passed.
+.venv/bin/ruff format --check src tests scripts evals
+  306 files already formatted.
+.venv/bin/mypy
+  No issues in 186 source files.
+.venv/bin/shockharness config validate
+  Valid, strict.
+.venv/bin/python -m pytest -q -m serial
+  1 passed.
+.venv/bin/python -m pytest -q tests/unit/test_skills.py::test_wheel_contains_every_skill
+  1 passed.
+.venv/bin/python scripts/check_gate_mutations.py
+  Detected all 8 deliberate faults.
+.venv/bin/python -m pytest -q -n 4 -m 'not serial' -k 'not test_wheel_contains_every_skill'
+  1700 passed. Total across the three pytest runs is 1702.
+.venv/bin/shockharness check src tests scripts evals --no-cache --format text
+  Complete, zero unknown findings, gate PASS (exit 0).
+```
+
+Compared the uncommitted work using the Python API because a revision gate
+against HEAD would only exercise the previously committed code.
+
+```python
+from pathlib import Path
+from shockharness.analysis import AnalysisOptions, CACHE_BYPASSED
+from shockharness.config import load_config
+from shockharness.gating.diff import diff_working_tree
+
+root = Path.cwd()
+report = diff_working_tree(root, "refs/tags/shockharness-policy-accepted",
+                           load_config(root, None), AnalysisOptions(True, CACHE_BYPASSED))
+print(report.gate.status, report.summary())
+```
+
+Final working-tree comparison against c2969a42901b passed with zero new hard
+violations and zero complexity regressions. Five advisory policy findings remain.
+Two concern the new POSIX permission and symlink fixtures on Windows. Two older
+Windows-specific skips and one declared exception boundary predate this change.
+No thresholds were changed. The final guard on required policy keys removed four
+GUARD001 advisories. Reran the non-serial tests, wheel test, mutation checks,
+Ruff, mypy, the cached self-check and the working-tree comparison after that guard.

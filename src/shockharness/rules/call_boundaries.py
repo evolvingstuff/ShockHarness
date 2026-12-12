@@ -193,6 +193,7 @@ def _finding(match: Match, path: str, span: Span, source: SourceText, severity: 
         suppression=None,
         fingerprint=None,
         baseline=None,
+        occurrence=None,
     )
 
 

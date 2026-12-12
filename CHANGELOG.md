@@ -5,6 +5,28 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-12
+
+**Upgrading from 0.35.0.** Existing baseline files must be rebuilt from the
+revision they approved. A version 1 fingerprint file now exits 2. Gates can
+also fail on changes previously missed, including removed runtime predicates
+and attempts to weaken the active gate. The report schema remains at version 1.
+The two bundled skills with version pins have been updated.
+
+### Changed
+- Fingerprint version 2 includes untruncated source context, severity, status
+  and suppression state. [Rebuild existing baselines from their reviewed
+  revision](docs/configuration.md#baselines). The cache schema advances to 45.
+
+### Fixed
+- Cache initialization requires ownership before writing and never sweeps
+  directories. The cache key includes every parser dependency.
+- Source discovery keeps files visible under a configured cache path and
+  reports traversal errors. Revision scans include predicate registration and
+  unused boundary checks against the exported tree.
+- Proposed gate settings cannot relax the verdict on their own change.
+  Reapplying a baseline clears previous matches.
+
 ### Added
 - **The behavior suite's overlap meta test** (`evals/behavior/overlap.py`) checks whether
   the skills carry a case's specifics, so that an agent could pass the case by recognising

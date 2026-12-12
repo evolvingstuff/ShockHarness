@@ -84,6 +84,7 @@ def _finding(path: str, span: Span, message: str, source: SourceText, severity: 
         suppression=None,
         fingerprint=None,
         baseline=None,
+        occurrence=None,
     )
 
 

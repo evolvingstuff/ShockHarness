@@ -62,6 +62,7 @@ def synthetic(rule_id: str, severity: str, status: str) -> Finding:
         suppression=None,
         fingerprint=None,
         baseline=None,
+        occurrence=None,
     )
 
 

@@ -6,6 +6,7 @@ import os
 from collections.abc import Iterator
 from pathlib import Path
 
+from shockharness.errors import traversal_error
 from shockharness.rules.policy_integrity import read_text
 from shockharness.rules.tool_configs import cargo_library_in
 
@@ -14,7 +15,7 @@ SKIPPED = frozenset({".git", "target", "node_modules", ".venv", "venv"})
 
 
 def _manifests(root: Path) -> Iterator[Path]:
-    for current, directories, files in os.walk(root):
+    for current, directories, files in os.walk(root, onerror=traversal_error):
         directories[:] = sorted(d for d in directories if d not in SKIPPED)
         if MANIFEST in files:
             yield Path(current) / MANIFEST

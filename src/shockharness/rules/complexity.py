@@ -104,6 +104,7 @@ def _finding_at(
         suppression=None,
         fingerprint=None,
         baseline=None,
+        occurrence=None,
     )
 
 

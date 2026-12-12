@@ -162,6 +162,7 @@ def _finding(file: StubFile, patch: StubPatch, message: str, severity: str) -> F
         suppression=None,
         fingerprint=None,
         baseline=None,
+        occurrence=None,
     )
 
 

@@ -117,6 +117,7 @@ def _finding(value: str, uses: Sequence[Use], files: int, severity: str) -> Find
         suppression=None,
         fingerprint=None,
         baseline=None,
+        occurrence=None,
     )
 
 

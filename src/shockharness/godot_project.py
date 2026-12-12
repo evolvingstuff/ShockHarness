@@ -20,6 +20,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from shockharness.errors import traversal_error
 from shockharness.globs import GlobSet
 
 PROJECT_FILE = "project.godot"
@@ -424,7 +425,7 @@ def _walk(root: Path, exclude: GlobSet) -> tuple[list[Path], list[Path], list[Pa
     projects: list[Path] = []
     resources: list[Path] = []
     sidecars: list[Path] = []
-    for directory, subdirectories, files in os.walk(root):
+    for directory, subdirectories, files in os.walk(root, onerror=traversal_error):
         here = Path(directory)
         subdirectories[:] = sorted(
             d for d in subdirectories if not exclude.prunes_directory(_relative(root, here / d))

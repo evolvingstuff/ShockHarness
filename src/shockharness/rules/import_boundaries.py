@@ -167,6 +167,7 @@ def _finding(file: BoundaryFile, span: Span, message: str, severity: str) -> Fin
         suppression=None,
         fingerprint=None,
         baseline=None,
+        occurrence=None,
     )
 
 

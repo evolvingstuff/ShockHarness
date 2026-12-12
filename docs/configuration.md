@@ -114,9 +114,9 @@ repository so it is never inside the workspace:
 ```yaml
 jobs:
   shockharness:
-    uses: evolvingstuff/ShockHarness/.github/workflows/check.yml@v0.35.0
+    uses: evolvingstuff/ShockHarness/.github/workflows/check.yml@v0.36.0
     with:
-      shockharness-version: "0.35.0"
+      shockharness-version: "0.36.0"
       base: ${{ github.event.pull_request.base.sha }}
       policy-repository: my-org/engineering-policy   # cloned into $RUNNER_TEMP
       policy-ref: main                               # a branch or tag
@@ -545,20 +545,31 @@ shockharness check src/ --baseline .shockharness-baseline.json
 shockharness gate src/ --baseline .shockharness-baseline.json
 ```
 
-* **Fingerprint.** SHA-256 over the fingerprint version, rule ID, root-relative
-  path, enclosing scope (`null` for scope-less findings such as `SUPP002`), the
-  evidence line with every whitespace character removed, and an occurrence
-  index that distinguishes identical constructs in one file (in source order).
-  Moving a line, inserting lines above it, or reformatting whitespace keeps the
-  fingerprint; changing the construct, the rule, the scope, or the file changes
-  it. Every finding carries its fingerprint in the JSON report
-  (`findings[].fingerprint`) and in SARIF (`partialFingerprints`).
+**Migrating version 1 fingerprints.** Version 1 kept only a short excerpt. An
+existing file cannot supply the missing source. Check out the revision that the
+old baseline approved in a separate clean worktree. Run the upgraded
+`shockharness baseline create` there with the same targets and policy, writing
+to a **new** file. Review its entries against the old baseline, then replace the
+reviewed file in a separate change. Test the proposed change against that file.
+Generating a baseline from the proposed change could accept its new violations.
+A version mismatch exits 2. The JSON document schema remains version 1.
+
+* **Fingerprint.** Version 2 hashes the rule ID, root-relative path, enclosing
+  scope, status, severity, suppression state, source context and occurrence index
+  in source order. Source findings use all lines covered by the reported span,
+  including text past the 120-character display limit. Normalization removes
+  layout outside quoted strings. Diagnostics without source spans use their
+  supplied evidence. Line moves preserve identities. Editing another expression
+  on a shared line can also change a fingerprint. JSON exposes
+  `findings[].fingerprint` and SARIF uses `partialFingerprints` under
+  `shockharness/v2`.
 * **File.** `schema_version`, `tool_version`, `config_digest`,
   `fingerprint_version`, and `fingerprints` (each with its fingerprint plus
   `rule_id`, `path`, `scope`, `evidence`, `occurrence` so a reviewer can read
   it). Sorted and byte-stable; see `schemas/baseline-v1.schema.json`.
-  Suppressed findings are not baselined (they already do not gate). Every
-  unsuppressed finding of any severity is.
+  Baselines omit suppressed findings and VERIFY003 policy changes.
+  Applying a replacement baseline first clears every previous match. Passing
+  `None` to `evaluate_gate` evaluates the original unmarked findings.
 * **Never automatic.** `baseline create` refuses to overwrite an existing file
   without `--force`, refuses to write anything when analysis did not complete
   (a parse failure under `parse_errors = "fail"`), and no command ever
@@ -682,6 +693,12 @@ either side says so, `severity` is the stricter one, and
 `allowed_skip_reasons` keeps only the reasons both list. A change cannot switch
 off or lower the rules that report it; the loosening is a `VERIFY003` finding
 and takes effect once it is merged.
+
+While reviewing a policy change, `check` and the revision gate retain the
+stricter accepted settings for the hard-violation, legacy and complexity gates,
+parse errors, unsupported sources and each family's `fail_on_unknown`.
+Configuration notes name each retained value. A previously accepted warning
+policy still applies. Explicit command-line overrides remain available.
 
 VERIFY findings cannot be suppressed inline: `shockharness: ignore[VERIFY001]`
 is a `SUPP001` error. Exceptions belong in this table or in an `[[overrides]]`
@@ -1315,15 +1332,21 @@ tables, `hooks` is not part of the configuration digest.
 Per-file results (parse facts, rule findings, per-unit complexity metrics) are
 cached under `cache.directory` (default `.shockharness-cache/`; a relative path
 resolves against the analysis root, an absolute path is used as is). Add the
-directory to `.gitignore`; it is safe to delete at any time and carries a
-`CACHEDIR.TAG` so backup tools skip it. `cache.enabled = false` turns the cache
+directory to `.gitignore`. Use a dedicated empty directory. ShockHarness claims
+it with its own `CACHEDIR.TAG` and refuses to write to a nonempty directory without
+that exact marker. If a previous installation left only hook files, point the
+cache at a new empty directory or inspect and move the old files first. Cache
+failures appear in coverage and analysis continues without reuse. Discovery
+only skips recognized cache artifacts, so source files remain visible even
+inside a cache directory. `cache.enabled = false` turns the cache
 off; `--no-cache` on `check` (`scan`) and `gate PATH...` bypasses reading and
-writing for one run. `baseline create` and revision diffs (`diff`,
-`gate --base/--head`) never read it; `analyze_source` has no root and no cache.
+writing entries for one run. `baseline create` and revision diffs (`diff`,
+`gate --base/--head`) never reuse entries. Discovery may still inspect the
+ownership marker. `analyze_source` has no root and no cache.
 
 **Key.** An entry is used only when every part of its key is equal: the tool
 version, the effective configuration digest, the host (interpreter version and
-implementation, JavaScript grammar version: parse facts depend on both), the
+implementation, tree-sitter core and every grammar version), the
 language, and the SHA-256 of the file's bytes. The `cache` table itself is not
 part of the configuration digest, so moving or disabling the cache changes
 neither the digest a baseline records nor the key. Everything cross-file (the
@@ -1355,7 +1378,8 @@ override check, about 200 there.
 path>.json` holds one JSON entry per file, and `contracts.json` the last
 contracts phase (never a pickle; nothing read from the cache is executed). Writes go through a temporary file in the same directory
 and an atomic rename. A header that differs (another tool version,
-configuration or host) invalidates every entry. An unreadable, corrupt or
+configuration or host) invalidates entries logically. A scan replaces stale
+entries as it encounters them. It never sweeps unrelated files. An unreadable, corrupt or
 schema-mismatched index or entry never fails the run and never yields a
 partial result: it is counted, described once, ignored, and the file is
 analyzed afresh; a corrupt index rebuilds the cache.

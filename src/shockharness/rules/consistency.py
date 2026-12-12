@@ -56,6 +56,7 @@ def _finding(rule: RuleSpec, severity: str, file: FlowFile, span: Span, message:
         suppression=None,
         fingerprint=None,
         baseline=None,
+        occurrence=None,
     )
 
 

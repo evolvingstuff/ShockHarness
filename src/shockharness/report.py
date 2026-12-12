@@ -87,6 +87,8 @@ class Report:
     # to_json_dict(): the JSON report is byte-identical across runs (spec section 10);
     # the text renderer prints it.
     elapsed_seconds: float
+    # Retained for a later apply_baseline/evaluate_gate call, never serialized.
+    accepted: EffectiveConfig | None
 
     def to_json_dict(self) -> dict[str, Any]:
         return {
@@ -362,6 +364,7 @@ def build_report(
         gate=gate,
         execution_summary=execution_summary(ordered_files, findings),
         summary=build_summary(ordered_files, findings, metrics, extra_roles),
+        accepted=None,
         elapsed_seconds=round(elapsed_seconds, ELAPSED_DECIMALS),
     )
 

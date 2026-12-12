@@ -170,9 +170,9 @@ Requires Python 3.11+. Runtime dependencies are `tree-sitter` and
 published to PyPI from `v*` tags (see `docs/releasing.md`).
 
 ```bash
-pip install "shockharness==0.35.0"          # Python project: put the pin in pyproject.toml
-uv tool install "shockharness==0.35.0"      # any project (JavaScript included): isolated tool env
-pipx install "shockharness==0.35.0"
+pip install "shockharness==0.36.0"          # Python project: put the pin in pyproject.toml
+uv tool install "shockharness==0.36.0"      # any project (JavaScript included): isolated tool env
+pipx install "shockharness==0.36.0"
 ```
 
 From a checkout:
@@ -212,9 +212,10 @@ shockharness skills update --agent claude --check              # exit 1 when a s
 `check` is the canonical analysis command; `scan`, the name used before
 Milestone F, still works as a hidden alias with identical arguments.
 
-Baselines are reviewed files of stable finding fingerprints (rule, path,
-scope, whitespace-free evidence, occurrence index) that survive line moves;
-nothing ever updates one automatically. `diff` and `gate` compare the full
+Baselines hold reviewed finding fingerprints that survive line moves.
+Fingerprint version 2 uses the full source lines covered by a finding. If you have
+a version 1 baseline, [rebuild it from the reviewed revision](docs/configuration.md#baselines).
+ShockHarness never rewrites it automatically. `diff` and `gate` compare the full
 trees of two **committed** revisions through local git only (uncommitted
 changes are not part of `HEAD`). Every CLI report also carries
 `metrics.history`: per-file churn and co-change pairs from local `git log`,
@@ -234,7 +235,7 @@ src/client.py:18:15: DEF006 error: environment variable "RETRIES" falls back to 
 src/client.py:24:5: DEF005 error: except handler converts the exception into a fallback value: return None (EXC002 classification return_fallback; the handler is reported once, here)  [except OSError:]
 src/client.py:24:5: EXC001 error: except handler of 'OSError' is forbidden: catch of 'OSError' is not approved by any boundary for this file  [except OSError:]
 
-shockharness 0.35.0: 1 file(s), 1 analyzed, 0 failed; 5 finding(s), 0 suppressed
+shockharness 0.36.0: 1 file(s), 1 analyzed, 0 failed; 5 finding(s), 0 suppressed
   by severity: error=5
   rules applied: MAGIC001, EXC001, EXC002, EXC003, DEF001, DEF002, DEF003, DEF004, DEF005, DEF006, CPLX001, CPLX002, CPLX003, CPLX004, CPLX005, CPLX006, SUPP001, SUPP002
   complexity: 3 unit(s) in 1 file(s); conventions cyclomatic/1, cognitive/1, nesting/1, npath/1; 0 NPath saturated; advisory (CPLX001-CPLX004 and CPLX006 are warnings)
@@ -273,9 +274,9 @@ root.
 The version is always an exact pin; nothing updates to `latest`. Pick one:
 
 ```bash
-uv tool install 'shockharness==0.35.0'                    # isolated tool environment; any repository, JavaScript included
-uvx --from 'shockharness==0.35.0' shockharness version     # one-off run, nothing installed
-pip install 'shockharness==0.35.0'                        # Python project: keep the pin in pyproject.toml (a dev extra) or requirements-dev.txt
+uv tool install 'shockharness==0.36.0'                    # isolated tool environment; any repository, JavaScript included
+uvx --from 'shockharness==0.36.0' shockharness version     # one-off run, nothing installed
+pip install 'shockharness==0.36.0'                        # Python project: keep the pin in pyproject.toml (a dev extra) or requirements-dev.txt
 ```
 
 The analyzer needs Python 3.11 or newer to run; the analyzed code may be
@@ -351,12 +352,12 @@ permissions:
   contents: read
 jobs:
   shockharness:
-    uses: evolvingstuff/ShockHarness/.github/workflows/check.yml@v0.35.0
+    uses: evolvingstuff/ShockHarness/.github/workflows/check.yml@v0.36.0
     permissions:
       contents: read
       security-events: write
     with:
-      shockharness-version: "0.35.0"
+      shockharness-version: "0.36.0"
       base: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
 ```
 
@@ -411,7 +412,7 @@ Each command's output confirms one step.
 
 | Step | Command | Output that confirms it |
 |---|---|---|
-| Install | `shockharness version` | `shockharness 0.35.0` |
+| Install | `shockharness version` | `shockharness 0.36.0` |
 | Policy | `shockharness config validate` | a line starting `shockharness: configuration is valid` naming `profile strict`, exit 0 |
 | Analysis | `shockharness check .` | a report whose last lines start with `gate: PASS (exit 0)` or `gate: FAIL (exit 1)`; exit 2 or 3 means the setup is wrong, not the code |
 | Baseline, if used | `shockharness check . --baseline .shockharness-baseline.json` | `gate: PASS (exit 0)` followed by `N legacy finding(s) matched the baseline` |
@@ -488,12 +489,12 @@ SHA; the analyzer version is the `shockharness-version` input, not the ref:
 ```yaml
 jobs:
   shockharness:
-    uses: evolvingstuff/ShockHarness/.github/workflows/check.yml@v0.35.0
+    uses: evolvingstuff/ShockHarness/.github/workflows/check.yml@v0.36.0
     permissions:
       contents: read
       security-events: write
     with:
-      shockharness-version: "0.35.0"
+      shockharness-version: "0.36.0"
 ```
 
 It uploads SARIF to code scanning. Keep the version pin in `pyproject.toml`, a

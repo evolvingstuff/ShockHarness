@@ -26,7 +26,8 @@
     "fingerprint_version": {
       "type": "string",
       "enum": [
-        "1"
+        "1",
+        "2"
       ]
     },
     "fingerprints": {

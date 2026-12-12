@@ -28,7 +28,7 @@ import re
 import tempfile
 import tomllib
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -36,7 +36,7 @@ from typing import Any
 from shockharness.contracts.catalog import catalog_issues
 from shockharness.errors import ConfigError
 from shockharness.globs import validate_glob
-from shockharness.loosening import has_key, loosenings, value_at
+from shockharness.loosening import ORDERED_SETTINGS, has_key, loosenings, value_at
 from shockharness.roles import CLASSIFIED_ROLES, FILE_ROLES_KEY, ROLE_CONFIG
 from shockharness.rules import registry
 from shockharness.rules.defaults import loosened_modes
@@ -62,7 +62,6 @@ UNSUPPORTED_SOURCES_KEY = "unsupported_sources"
 UNSUPPORTED_FAIL = "fail"
 UNSUPPORTED_WARN = "warn"
 UNSUPPORTED_IGNORE = "ignore"
-PARSE_ERRORS_KEY = "parse_errors"
 PARSE_ERRORS_FAIL = "fail"
 PARSE_ERROR_POLICIES = (PARSE_ERRORS_FAIL, "warn")
 PROFILES_PACKAGE = "shockharness.profiles"
@@ -1482,4 +1481,65 @@ def render_profile_config_toml(name: str) -> str:
         "[tool.shockharness]\n"
         f'profile = "{name}"\n'
         "\n" + test_exemption_table()
+    )
+
+
+def _from_cli(config: EffectiveConfig, key: str) -> bool:
+    origin = config.origins[key]
+    return origin == ORIGIN_CLI_OVERRIDE or (
+        config.origins[PROFILE_KEY] == ORIGIN_CLI_OVERRIDE
+        and origin.startswith(ORIGIN_PROFILE_PREFIX)
+    )
+
+
+def _gate_value(config: EffectiveConfig, key: str) -> Any:
+    """Missing gate settings must never be interpreted as permission to loosen."""
+    if not has_key(config.values, key):
+        raise ConfigError(f"missing required gate setting {key}", config.source.path)
+    return value_at(config.values, key)
+
+
+def protected_gate(config: EffectiveConfig, accepted: EffectiveConfig | None) -> EffectiveConfig:
+    """Keep accepted verdict settings in force until a loosening has been accepted.
+
+    Compare the proposed policy separately, before this merge. Explicit CLI choices
+    are not edits to the project's policy.
+    """
+    if accepted is None:
+        return config
+    keys = [
+        PARSE_ERRORS_KEY,
+        UNSUPPORTED_SOURCES_KEY,
+        *("gates." + k for k in config.values["gates"]),
+    ]
+    stricter: dict[str, Any] = {}
+    for key in keys:
+        order = ORDERED_SETTINGS[key]
+        old = _gate_value(accepted, key)
+        new = _gate_value(config, key)
+        if not _from_cli(config, key) and order.index(old) < order.index(new):
+            stricter[key] = old
+    for section in FAIL_ON_UNKNOWN_SECTIONS:
+        key = f"{section}.{FAIL_ON_UNKNOWN_KEY}"
+        if (
+            not _from_cli(config, key)
+            and _gate_value(accepted, key)
+            and not _gate_value(config, key)
+        ):
+            stricter[key] = True
+    if not stricter:
+        return config
+    values = copy.deepcopy(dict(config.values))
+    origins = dict(config.origins)
+    notes = list(config.notes)
+    for key, value in sorted(stricter.items()):
+        values = _deep_merge(values, _nested(key, value), origins, "accepted", "")
+        notes.append(f"the accepted policy keeps {key} = {value!r} for this change")
+    return replace(
+        config,
+        values=values,
+        notes=tuple(notes),
+        origins=origins,
+        digest=config_digest(values, config.entry_points),
+        deviations=_deviations(values, load_bundled_defaults()),
     )

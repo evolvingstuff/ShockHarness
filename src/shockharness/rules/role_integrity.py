@@ -67,6 +67,7 @@ def _finding(severity: str, file: RoleFile, span: Span, message: str, confidence
         suppression=None,
         fingerprint=None,
         baseline=None,
+        occurrence=None,
     )
 
 

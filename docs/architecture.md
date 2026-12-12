@@ -25,7 +25,7 @@ Cross-file pass: call graph, module edges, cycles, fan-in/out -> CPLX005 (comple
     |
 Suppressions -> attach / SUPP001 / SUPP002                            (suppressions.py)
     |
-Fingerprints: rule + path + scope + evidence, occurrence index         (gating/baseline.py)
+Fingerprints: scope, rule, path, status, source context, occurrence         (gating/baseline.py)
 Baseline file / base revision -> legacy markers on findings            (gating/baseline.py, gating/diff.py)
 Gate: counts, never averages; new hard violations drive the verdict    (gate.py)
 Report: schema-versioned, deterministic ordering                       (report.py)
@@ -40,6 +40,18 @@ refs with local git, exports each whole tree with `git archive` into a
 temporary directory, runs the per-file pipeline on each, and classifies
 findings by fingerprint (new / fixed / unchanged). Unchanged findings are
 marked legacy exactly like baseline matches before the gate runs.
+
+The working tree and revision exports share `api.analyze_tree`, including
+EXC005 and PROP005. Each project lookup uses the tree being analyzed. Revision
+comparisons add policy attempts once, alongside the revision-only rules.
+Directory enumeration errors name the inaccessible path and exit 2.
+
+Run `python scripts/check_gate_mutations.py` with the development environment
+to exercise eight deliberate faults in disposable copies. The control must
+pass and each fault must cause its targeted regression test to fail. CI runs
+this on Ubuntu with Python 3.12. The regular suite includes Hypothesis edit
+sequences in `tests/property/test_gate_sequences.py` and filesystem and Git
+fault injection in `tests/unit/test_gate_failures.py`.
 
 ## Design rules the code follows
 
@@ -117,7 +129,7 @@ a value.
 
 ## Dependencies
 
-Runtime: `tree-sitter` 0.25.x and `tree-sitter-javascript` 0.25.x. Everything
+Runtime dependencies include tree-sitter 0.25.x and the JavaScript, TypeScript, C# and Rust grammars. Everything
 else is the standard library (`argparse`, `tomllib`, `ast`, `tokenize`, `json`,
 `hashlib`, `subprocess` and `tarfile` for git). Development: `pytest`, `hypothesis`, `ruff`, `build`.
 

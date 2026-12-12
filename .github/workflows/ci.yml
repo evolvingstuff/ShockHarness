@@ -36,6 +36,9 @@ jobs:
         run: mypy
       - name: Tests
         run: pytest -q -n auto -m "not serial"
+      - name: Gate mutation checks
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        run: python scripts/check_gate_mutations.py
       - name: Timing tests (alone)
         run: pytest -q -m serial
       - name: Self-compliance gate

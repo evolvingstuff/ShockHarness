@@ -66,6 +66,8 @@ class Finding:
     suppression: SuppressionRecord | None
     fingerprint: str | None
     baseline: str | None
+    # Assigned with the digest. Display evidence cannot reconstruct semantic groups.
+    occurrence: int | None
 
     def __post_init__(self) -> None:
         if self.status not in FINDING_STATUSES:
@@ -85,8 +87,8 @@ class Finding:
     def with_suppression(self, record: SuppressionRecord) -> "Finding":
         return replace(self, suppression=record)
 
-    def with_fingerprint(self, fingerprint: str) -> "Finding":
-        return replace(self, fingerprint=fingerprint)
+    def with_fingerprint(self, fingerprint: str, occurrence: int) -> "Finding":
+        return replace(self, fingerprint=fingerprint, occurrence=occurrence)
 
     def with_baseline(self, marker: str | None) -> "Finding":
         return replace(self, baseline=marker)

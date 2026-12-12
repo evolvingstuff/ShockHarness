@@ -140,6 +140,7 @@ def predicate_findings(root: Path, config: EffectiveConfig) -> tuple[Finding, ..
             suppression=None,
             fingerprint=None,
             baseline=None,
+            occurrence=None,
         )
         for name in missing
     ]

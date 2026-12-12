@@ -12,9 +12,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from shockharness.cache.store import cache_directory
+from shockharness.cache.store import CACHE_ARTIFACT, cache_directory, owns_directory
 from shockharness.config import SUPPORTED_EXTENSIONS, EffectiveConfig
-from shockharness.errors import UsageError
+from shockharness.errors import UsageError, traversal_error
 from shockharness.globs import GlobSet, compile_globset
 
 GIT_DIR = ".git"
@@ -63,63 +63,82 @@ def is_supported(path: Path) -> bool:
     return path.suffix in SUPPORTED_EXTENSIONS
 
 
-def _walk_directory(
-    root: Path,
-    directory: Path,
-    include: GlobSet,
-    exclude: GlobSet,
-    follow_symlinks: bool,
-    cache_dir: Path,
-    found: dict[str, DiscoveredFile],
-    unsupported: dict[str, SkippedFile],
-    counts: dict[str, int],
-) -> None:
-    for current, dirnames, filenames in os.walk(directory, followlinks=follow_symlinks):
-        current_path = Path(current)
-        kept_dirs: list[str] = []
-        for name in sorted(dirnames):
-            if name == GIT_DIR:
-                continue
-            child = current_path / name
-            if child.resolve() == cache_dir:
-                continue  # never analyzed, whatever include says; not counted, like .git
-            if not follow_symlinks and child.is_symlink():
-                counts["symlinks_skipped"] += 1
-                continue
-            if exclude.prunes_directory(relative_posix(root, child)):
-                counts["directories_pruned"] += 1
-                continue
-            kept_dirs.append(name)
-        dirnames[:] = kept_dirs
-        for name in sorted(filenames):
-            child = current_path / name
-            if not follow_symlinks and child.is_symlink():
-                counts["symlinks_skipped"] += 1
-                continue
-            relative = relative_posix(root, child)
-            if not is_supported(child):
-                counts["unsupported_extension"] += 1
-                if include.matches(relative) and not exclude.matches(relative):
-                    counts["unsupported_sources"] += 1
-                    unsupported[relative] = SkippedFile(
-                        relative, f"extension {child.suffix!r} is not a supported language"
-                    )
-                continue
-            if not include.matches(relative):
-                counts["not_included"] += 1
-                continue
-            if exclude.matches(relative):
-                counts["excluded"] += 1
-                continue
-            language = SUPPORTED_EXTENSIONS[child.suffix]
-            found[relative] = DiscoveredFile(path=child, relative=relative, language=language)
+@dataclass(frozen=True)
+class _Walk:
+    root: Path
+    include: GlobSet
+    exclude: GlobSet
+    follow_symlinks: bool
+    cache_dir: Path | None
+    counts: dict[str, int]
+
+    def skip_link(self, path: Path) -> bool:
+        if self.follow_symlinks or not path.is_symlink():
+            return False
+        self.counts["symlinks_skipped"] += 1
+        return True
+
+    def descend(self, child: Path) -> bool:
+        if child.name == GIT_DIR or self.skip_link(child):
+            return False
+        if self.exclude.prunes_directory(relative_posix(self.root, child)):
+            self.counts["directories_pruned"] += 1
+            return False
+        return True
+
+    def cache_artifact(self, path: Path) -> bool:
+        if self.cache_dir is None or is_supported(path):
+            return False
+        absolute = path.absolute()
+        if not absolute.is_relative_to(self.cache_dir):
+            return False
+        return CACHE_ARTIFACT.fullmatch(absolute.relative_to(self.cache_dir).as_posix()) is not None
+
+    def collect(
+        self, child: Path, found: dict[str, DiscoveredFile], unsupported: dict[str, SkippedFile]
+    ) -> None:
+        if self.skip_link(child) or self.cache_artifact(child):
+            return
+        relative = relative_posix(self.root, child)
+        if not is_supported(child):
+            self.counts["unsupported_extension"] += 1
+            if self.include.matches(relative) and not self.exclude.matches(relative):
+                self.counts["unsupported_sources"] += 1
+                unsupported[relative] = SkippedFile(
+                    relative, f"extension {child.suffix!r} is not a supported language"
+                )
+        elif not self.include.matches(relative):
+            self.counts["not_included"] += 1
+        elif self.exclude.matches(relative):
+            self.counts["excluded"] += 1
+        else:
+            found[relative] = DiscoveredFile(child, relative, SUPPORTED_EXTENSIONS[child.suffix])
+
+    def directory(
+        self, directory: Path, found: dict[str, DiscoveredFile], unsupported: dict[str, SkippedFile]
+    ) -> None:
+        visited: set[Path] = set()
+        for current, dirnames, filenames in os.walk(
+            directory, followlinks=self.follow_symlinks, onerror=traversal_error
+        ):
+            here = Path(current)
+            if self.follow_symlinks:
+                resolved = here.resolve()
+                if resolved in visited:
+                    dirnames.clear()
+                    continue
+                visited.add(resolved)
+            dirnames[:] = [name for name in sorted(dirnames) if self.descend(here / name)]
+            for name in sorted(filenames):
+                self.collect(here / name, found, unsupported)
 
 
 def discover(root: Path, targets: list[Path], config: EffectiveConfig) -> DiscoveryResult:
     include = compile_globset(list(config.values["include"]))
     exclude = compile_globset(list(config.values["exclude"]))
     follow_symlinks = bool(config.values["follow_symlinks"])
-    cache_dir = cache_directory(root, config).resolve()
+    configured = cache_directory(root, config)
+    cache_dir = configured.absolute() if owns_directory(configured) else None
     found: dict[str, DiscoveredFile] = {}
     unsupported: dict[str, SkippedFile] = {}
     explicit_excluded: list[SkippedFile] = []
@@ -131,23 +150,14 @@ def discover(root: Path, targets: list[Path], config: EffectiveConfig) -> Discov
         "symlinks_skipped": 0,
         "directories_pruned": 0,
     }
+    walker = _Walk(root, include, exclude, follow_symlinks, cache_dir, counts)
     if len(targets) == 0:
         raise UsageError("at least one file or directory to analyze is required", None)
     for target in targets:
         if not target.exists():
             raise UsageError("path does not exist", str(target))
         if target.is_dir():
-            _walk_directory(
-                root,
-                target,
-                include,
-                exclude,
-                follow_symlinks,
-                cache_dir,
-                found,
-                unsupported,
-                counts,
-            )
+            walker.directory(target, found, unsupported)
             continue
         relative = relative_posix(root, target)
         if not is_supported(target):

@@ -16,6 +16,8 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
+from shockharness.cache.store import claim_directory, linked_path
+
 HOOK_DIRECTORY = "hook"
 STATE_FILE = "state.json"
 RUNS_FILE = "runs.jsonl"
@@ -27,6 +29,15 @@ class HookStore:
     def __init__(self, cache_directory: Path) -> None:
         self.directory = cache_directory / HOOK_DIRECTORY
         self.problems: list[str] = []
+        self.owned = claim_directory(cache_directory, self.problems)
+
+    def _safe(self, path: Path) -> bool:
+        if not self.owned:
+            return False
+        if linked_path(self.directory.parent, path):
+            self.problems.append(f"refusing to follow a link in hook path {path}")
+            return False
+        return True
 
     def content_hash(self, path: Path) -> str | None:
         """The SHA-256 of the file's bytes, or None (recorded) when it cannot be read:
@@ -58,7 +69,7 @@ class HookStore:
     def load_state(self) -> dict[str, str]:
         """Path -> hash of the content last analyzed; empty when there is none to read."""
         path = self.directory / STATE_FILE
-        if not path.is_file():
+        if not self._safe(path) or not path.is_file():
             return {}
         text = self._read_state_text(path)
         if text is None:
@@ -75,6 +86,9 @@ class HookStore:
 
     def _write(self, name: str, text: str, mode: str) -> bool:
         path = self.directory / name
+        if not self._safe(path):
+            self.problems.append(f"hook {name} could not be written safely")
+            return False
         # Boundary (declared in .shockharness.toml): the hook's state and log are its own
         # files in the cache directory.
         try:

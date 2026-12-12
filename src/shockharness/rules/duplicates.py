@@ -113,6 +113,7 @@ def _finding(rule: RuleSpec, severity: str, anchor: Copy, message: str) -> Findi
         suppression=None,
         fingerprint=None,
         baseline=None,
+        occurrence=None,
     )
 
 

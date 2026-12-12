@@ -42,7 +42,7 @@ from shockharness.config import (
 )
 from shockharness.constants import COMMIT_SHORT_HEX, VERIFY003_LISTED_FILES
 from shockharness.discovery import discover
-from shockharness.errors import ConfigError
+from shockharness.errors import ConfigError, traversal_error
 from shockharness.findings import (
     CONFIDENCE_EXACT,
     CONFIDENCE_UNRESOLVED,
@@ -196,7 +196,7 @@ def _base_path(renames: Mapping[str, str], path: str) -> str:
 def _baselines(root: Path) -> tuple[dict[str, dict[str, str]], dict[str, str]]:
     baselines: dict[str, dict[str, str]] = {}
     errors: dict[str, str] = {}
-    for current, directories, files in os.walk(root):
+    for current, directories, files in os.walk(root, onerror=traversal_error):
         directories[:] = sorted(d for d in directories if d not in SKIPPED_DIRECTORIES)
         for name in sorted(files):
             if not fnmatch.fnmatch(name, BASELINE_GLOB):
@@ -390,6 +390,7 @@ def policy_finding(
         suppression=None,
         fingerprint=None,
         baseline=None,
+        occurrence=None,
     )
 
 

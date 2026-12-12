@@ -23,6 +23,8 @@ import re
 from collections.abc import Iterator
 from pathlib import Path
 
+from shockharness.errors import traversal_error
+
 PROJECT_SUFFIX = ".csproj"
 PROPS_FILE = "Directory.Build.props"
 EDITORCONFIG = ".editorconfig"
@@ -72,7 +74,7 @@ def is_dotnet_settings(path: str) -> bool:
 def tree_files(root: Path, skipped: frozenset[str]) -> Iterator[str]:
     """The relative path of every file under ``root`` outside ``skipped`` directories, in a
     stable order."""
-    for current, directories, files in os.walk(root):
+    for current, directories, files in os.walk(root, onerror=traversal_error):
         directories[:] = sorted(d for d in directories if d not in skipped)
         for name in sorted(files):
             yield (Path(current) / name).relative_to(root).as_posix()

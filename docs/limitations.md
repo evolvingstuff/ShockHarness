@@ -153,11 +153,12 @@ Stated so that a clean report is never read as more than it is.
 
 ## Baselines and revision diff
 
-* A fingerprint is built from the rule, path, enclosing scope, and the evidence
-  line without whitespace. Two identical constructs in one file are told apart
-  by an occurrence index in source order, so inserting a third identical
-  construct *before* existing ones renumbers them and makes them look new.
-  Renaming a file, a function, or changing the literal makes the finding new.
+* Version 2 fingerprints use complete lines covered by a finding, including
+  multiline expressions. They also distinguish severity, status and suppression.
+  They depend on the span provided by each rule. Changing adjacent code on a
+  shared line can mark an unchanged construct new. Identical occurrences in
+  one scope are numbered in source order. Review the
+  [migration instructions](configuration.md#baselines) for version 1 files.
 * A baseline does not freeze the policy. Fingerprints do not depend on the
   configuration; a stricter configuration produces new findings that are not
   in the baseline (the digest mismatch is reported, not refused).
@@ -170,9 +171,10 @@ Stated so that a clean report is never read as more than it is.
 * A file that failed to parse at the base revision contributes no findings
   there, so every finding in it at head is `new`. Parse failures at head follow
   `parse_errors`; at base they are only recorded.
-* Both revisions are analyzed under the working tree's configuration (one
-  digest for the whole report). The configuration committed at either revision
-  is not consulted.
+* Both revisions use the selected analysis policy. The comparison reads
+  committed policy snapshots to detect weakening and retains the stricter
+  accepted gate settings. Contract references must resolve at the head.
+  A new catalog may name producers absent from the base.
 
 ## Git history
 
@@ -749,10 +751,7 @@ churn and rename following, change-impact radius,
 and `.gitignore` awareness. Unknown CLI commands are argparse
 errors (exit 2). Profiles exist but are limited to the three built-in
 ones (no user-defined or remote profiles), and the only command-line overrides
-are `--profile` and `--parse-errors`. The publish workflow and the reusable
-consumer workflow have not yet run on GitHub: the first `v*` tag exercises
-them (see `docs/releasing.md`), and the example workflows reference the tag
-`v0.35.0`, which exists only after that release.
+are `--profile` and `--parse-errors`. The example workflows reference the release tag `v0.36.0`.
 
 ## Platform
 

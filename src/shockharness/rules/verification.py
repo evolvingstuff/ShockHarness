@@ -203,6 +203,7 @@ def _finding(
         suppression=None,
         fingerprint=None,
         baseline=None,
+        occurrence=None,
     )
 
 

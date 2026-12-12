@@ -128,6 +128,7 @@ def run_magic003(
                 suppression=None,
                 fingerprint=None,
                 baseline=None,
+                occurrence=None,
             )
         )
     return found

@@ -114,6 +114,7 @@ def _finding(rule: RuleSpec, severity: str, file: GodotFile, span: Span, message
         suppression=None,
         fingerprint=None,
         baseline=None,
+        occurrence=None,
     )
 
 

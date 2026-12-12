@@ -109,6 +109,7 @@ def _problem_finding(path: str, problem: SuppressionProblem, evidence: str) -> F
         suppression=None,
         fingerprint=None,
         baseline=None,
+        occurrence=None,
     )
 
 
@@ -129,6 +130,7 @@ def _unused_finding(path: str, suppression: Suppression, rule_id: str, evidence:
         suppression=None,
         fingerprint=None,
         baseline=None,
+        occurrence=None,
     )
 
 

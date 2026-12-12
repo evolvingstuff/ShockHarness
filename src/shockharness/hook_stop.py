@@ -26,7 +26,7 @@ from typing import Any
 
 from shockharness import gate as gate_module
 from shockharness.analysis import AnalysisOptions
-from shockharness.cache.store import cache_directory, cache_settings
+from shockharness.cache.store import CACHE_ARTIFACT, cache_directory, cache_settings
 from shockharness.config import EffectiveConfig
 from shockharness.constants import EXIT_OK, HOOK_FEEDBACK
 from shockharness.findings import Finding
@@ -115,7 +115,7 @@ def _changed_paths(
     location: RepositoryLocation, base: str, cache: str
 ) -> tuple[list[str] | None, str]:
     """Paths (relative to the repository) that differ from ``base`` in the working tree,
-    untracked ones included, under the analysis root; none in the cache directory
+    untracked ones included, excluding only recognized artifacts under the cache
     (``cache``, relative to the repository), which holds the hook's own files and may
     not be ignored by git."""
     pathspec = location.prefix if location.prefix != "" else "."
@@ -129,7 +129,11 @@ def _changed_paths(
     )
     if untracked is None:
         return None, str(error)
-    paths = {p for p in (tracked + untracked).split(GIT_NUL) if p != "" and not p.startswith(cache)}
+    paths = {
+        p
+        for p in (tracked + untracked).split(GIT_NUL)
+        if p != "" and not (p.startswith(cache) and CACHE_ARTIFACT.fullmatch(p[len(cache) :]))
+    }
     return sorted(paths), ""
 
 
@@ -143,14 +147,14 @@ def _change_digest(
         return None, f"no git repository: {error}"
     cache = cache_directory(root, config).resolve()
     excluded = GIT_NUL  # no path starts with it: a cache outside the repository
-    if cache.is_relative_to(location.toplevel.resolve()):
+    if store.owned and cache.is_relative_to(location.toplevel.resolve()):
         excluded = cache.relative_to(location.toplevel.resolve()).as_posix() + "/"
     paths, error = _changed_paths(location, base, excluded)
     if paths is None:
         return None, f"the changed files could not be listed: {error}"
     if len(paths) == 0:
         return None, ""
-    digest = hashlib.sha256()
+    digest = hashlib.sha256(f"{base}{GIT_NUL}{config.digest}{GIT_NUL}".encode())
     for path in paths:
         file = location.toplevel / path
         content = DELETED

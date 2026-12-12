@@ -72,6 +72,7 @@ class AcceptedResult:
     # status, accepted (where the accepted configuration came from, "" when none was
     # read) and reason (why it was not compared, "" when it was).
     coverage: dict[str, Any]
+    floor: EffectiveConfig | None
 
 
 @dataclass(frozen=True)
@@ -224,7 +225,9 @@ def _findings(
 
 
 def _not_compared(reason: str) -> AcceptedResult:
-    return AcceptedResult((), {"status": STATUS_NOT_COMPARED, "accepted": "", "reason": reason})
+    return AcceptedResult(
+        (), {"status": STATUS_NOT_COMPARED, "accepted": "", "reason": reason}, None
+    )
 
 
 def accepted_policy(root: Path, explicit: Path | None) -> AcceptedResult:
@@ -248,12 +251,12 @@ def accepted_policy(root: Path, explicit: Path | None) -> AcceptedResult:
     coverage: dict[str, Any] = {"status": STATUS_COMPARED, "accepted": accepted.where, "reason": ""}
     if settings["enabled"] is not True:
         disabled = "rules.verification.enabled = false"
-        return AcceptedResult((), {**coverage, "status": STATUS_DISABLED, "reason": disabled})
+        return AcceptedResult((), {**coverage, "status": STATUS_DISABLED, "reason": disabled}, None)
     if accepted.config is None:
         return _unknown(root, working, accepted, coverage, str(settings["rule_switching_severity"]))
     severity = str(settings["rule_switching_severity"])
     findings = _findings(root, working, accepted.config, accepted, severity)
-    return AcceptedResult(fingerprinted(findings), coverage)
+    return AcceptedResult(fingerprinted(findings), coverage, accepted.config)
 
 
 def _unknown(
@@ -276,5 +279,7 @@ def _unknown(
         severity,
     )
     return AcceptedResult(
-        fingerprinted([finding]), {**coverage, "status": STATUS_UNKNOWN, "reason": accepted.error}
+        fingerprinted([finding]),
+        {**coverage, "status": STATUS_UNKNOWN, "reason": accepted.error},
+        None,
     )
