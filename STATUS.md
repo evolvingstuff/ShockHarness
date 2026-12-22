@@ -7724,3 +7724,20 @@ Cache schema 46, because the verification facts have a new field.
 
 Evidence: 68 tests in `tests/unit/test_assertion_scripts.py`. ruff, ruff format,
 `mypy --strict src`, 1769 tests (not serial) and 1 serial, and `check .` pass.
+
+## The cache race in discovery (2026-12-22)
+
+The first CI run of the 0.37.0 commit (51097682126) failed one job, macOS on Python 3.11, in
+`test_processes_share_cache_across_hash_seeds`: three cold runs at once, one report
+different. The test was right.
+
+- **Cause:** `discover` asked whether the cache directory was ShockHarness's own before the
+  walk. When another run created it in between, its files were counted under
+  `coverage.discovery.unsupported_extension`. The same code is in 0.36.0. Findings and the
+  gate do not read that count.
+- **Fix:** files named like the cache's are set aside during the walk, and ownership is asked
+  after it. The new test creates the cache as the walk starts; it failed with a count of 2
+  before the fix. 132 rounds of the original race on a local machine never showed it.
+- **Left:** the marker file is created and then written, so for a moment it is empty. A run
+  that reads it then does not use the cache (reported in `coverage.cache`) and can still
+  count it.

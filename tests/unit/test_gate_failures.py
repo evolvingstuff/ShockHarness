@@ -14,6 +14,7 @@ import pytest
 from shockharness.analysis import CACHE_CONFIGURED, AnalysisOptions
 from shockharness.api import analyze_paths, load_config
 from shockharness.cache.store import INDEX_FILENAME, PARSER_PACKAGES, open_cache
+from shockharness.discovery import discover
 from shockharness.errors import UsageError
 from shockharness.gating.diff import diff_revisions
 from shockharness.output.json import render
@@ -163,3 +164,20 @@ def test_processes_share_cache_across_hash_seeds(tmp_path):
     for result in results:
         assert json.loads(result)["findings"] == json.loads(render(warm))["findings"]
     assert len(set(results)) == 1
+
+
+def test_a_cache_created_during_discovery_is_not_counted(tmp_path, monkeypatch):
+    """Another run may create the cache while this one lists the files: its files are the
+    cache's all the same, not project files of an unsupported type."""
+    (tmp_path / "file.py").write_text("x = 2\n")
+    config = load_config(tmp_path, None)
+    alone = discover(tmp_path, [tmp_path], config)
+    original = os.walk
+
+    def walk(*args, **kwargs):
+        open_cache(tmp_path, config)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(os, "walk", walk)
+    assert discover(tmp_path, [tmp_path], config) == alone
+    assert (tmp_path / ".shockharness-cache" / INDEX_FILENAME).is_file()

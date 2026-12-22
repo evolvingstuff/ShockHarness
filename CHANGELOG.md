@@ -36,6 +36,11 @@ the configuration digest.
 - In framework tests, assertions called through other names bound to `node:assert`
   (`import { equal } from "node:assert"`) are counted. Cache schema "46".
 
+### Fixed
+- When two runs started at once in a project with no cache yet, one could count the other's
+  cache files under `coverage.discovery.unsupported_extension`. Findings and the gate were
+  not affected.
+
 ## [0.36.0] - 2026-12-12
 
 **Upgrading from 0.35.0.** Existing baseline files must be rebuilt from the

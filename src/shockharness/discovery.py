@@ -69,8 +69,9 @@ class _Walk:
     include: GlobSet
     exclude: GlobSet
     follow_symlinks: bool
-    cache_dir: Path | None
+    cache_dir: Path
     counts: dict[str, int]
+    cache_files: list[Path]  # look like the cache's; settle_cache decides
 
     def skip_link(self, path: Path) -> bool:
         if self.follow_symlinks or not path.is_symlink():
@@ -87,7 +88,7 @@ class _Walk:
         return True
 
     def cache_artifact(self, path: Path) -> bool:
-        if self.cache_dir is None or is_supported(path):
+        if is_supported(path):
             return False
         absolute = path.absolute()
         if not absolute.is_relative_to(self.cache_dir):
@@ -97,8 +98,26 @@ class _Walk:
     def collect(
         self, child: Path, found: dict[str, DiscoveredFile], unsupported: dict[str, SkippedFile]
     ) -> None:
-        if self.skip_link(child) or self.cache_artifact(child):
+        if self.skip_link(child):
             return
+        if self.cache_artifact(child):
+            self.cache_files.append(child)
+            return
+        self.classify(child, found, unsupported)
+
+    def settle_cache(
+        self, found: dict[str, DiscoveredFile], unsupported: dict[str, SkippedFile]
+    ) -> None:
+        """Files named like the cache's are project files when the directory is not ours.
+        Asked after the walk: another run may create the cache during it."""
+        if owns_directory(self.cache_dir):
+            return
+        for path in self.cache_files:
+            self.classify(path, found, unsupported)
+
+    def classify(
+        self, child: Path, found: dict[str, DiscoveredFile], unsupported: dict[str, SkippedFile]
+    ) -> None:
         relative = relative_posix(self.root, child)
         if not is_supported(child):
             self.counts["unsupported_extension"] += 1
@@ -137,8 +156,7 @@ def discover(root: Path, targets: list[Path], config: EffectiveConfig) -> Discov
     include = compile_globset(list(config.values["include"]))
     exclude = compile_globset(list(config.values["exclude"]))
     follow_symlinks = bool(config.values["follow_symlinks"])
-    configured = cache_directory(root, config)
-    cache_dir = configured.absolute() if owns_directory(configured) else None
+    cache_dir = cache_directory(root, config).absolute()
     found: dict[str, DiscoveredFile] = {}
     unsupported: dict[str, SkippedFile] = {}
     explicit_excluded: list[SkippedFile] = []
@@ -150,7 +168,7 @@ def discover(root: Path, targets: list[Path], config: EffectiveConfig) -> Discov
         "symlinks_skipped": 0,
         "directories_pruned": 0,
     }
-    walker = _Walk(root, include, exclude, follow_symlinks, cache_dir, counts)
+    walker = _Walk(root, include, exclude, follow_symlinks, cache_dir, counts, [])
     if len(targets) == 0:
         raise UsageError("at least one file or directory to analyze is required", None)
     for target in targets:
@@ -169,6 +187,7 @@ def discover(root: Path, targets: list[Path], config: EffectiveConfig) -> Discov
             explicit_excluded.append(SkippedFile(relative, f"matches exclude pattern {pattern!r}"))
             continue
         found[relative] = DiscoveredFile(path=target, relative=relative, language=language)
+    walker.settle_cache(found, unsupported)
     ordered = tuple(found[key] for key in sorted(found))
     return DiscoveryResult(
         files=ordered,
