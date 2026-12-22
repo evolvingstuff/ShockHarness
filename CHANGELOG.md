@@ -5,6 +5,22 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-22
+
+Standalone Node assertion scripts are recognized as tests.
+
+**Upgrading from 0.36.0.** No new dependency, no new rule and no change to the defaults or
+the configuration digest.
+* **Findings.** On a 47-script game project, `ROLE001` fell from 42 to 1 and nothing else
+  changed; ShockHarness itself reports the same findings. A `diff` or `gate` can report a
+  new `VERIFY004` when a change weakens such a script.
+* **Baselines** recorded under 0.36.0 apply unchanged. Entries for `ROLE001` findings that
+  are gone are listed as stale until you recreate the baseline.
+* **Cache.** The cache schema advances to 46, so the first run analyzes every file again.
+* **Skills.** Two skills changed, only in their version pin (`adopt-shockharness` and
+  `pre-commit-review`), so `check` says `skills: 2 out of date`. Run
+  `shockharness skills update --agent claude` (or `codex`) and commit the result.
+
 ### Added
 - **Standalone Node assertion scripts are tests.** A JavaScript or TypeScript file that
   verifies by running (`node verify-map.cjs`) and asserts with `node:assert`, with no test
