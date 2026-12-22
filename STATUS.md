@@ -7741,3 +7741,22 @@ different. The test was right.
 - **Left:** the marker file is created and then written, so for a moment it is empty. A run
   that reads it then does not use the cache (reported in `coverage.cache`) and can still
   count it.
+
+## Releases 0.37.0 and 0.37.1 (2026-12-22)
+
+On Tom's go-ahead ("Push and release"; then, for 0.37.1, "why don't we just make the changes
+now?").
+
+- **0.37.0 is a tag only; it never reached PyPI.** Publish run 51102051358 was tried three
+  times. In each, GitHub dropped at least one macOS job that got no machine in 15 minutes,
+  so the upload was skipped. No test failed in it.
+- **0.37.1 is the same code,** released without waiting for GitHub's macOS jobs, which are
+  now in `.github/workflows/macos.yml`. Tom's point: tests run on this computer, a Mac, should
+  count. `docs/releasing.md` step 5 makes that a step before the tag.
+- **Before tagging 46f95d6,** on this Mac with Python 3.11 and 3.14: ruff, format, mypy, 1771
+  tests and the serial one, the self-check and `config validate`. The gate, the build and the
+  consumer check (14 steps) passed.
+- **Upgrade from 0.36.0:** the game project's own baseline still passes, with 41 stale
+  entries. MetaList (a clone at 533886fc) has the same 3664 findings, one with a longer
+  message and the same fingerprint. ShockHarness has the same 191.
+- **Published:** run 51121975022 passed; PyPI lists 0.37.1 with a wheel and an sdist.
