@@ -720,7 +720,26 @@ none at head, reported with both counts; when its body became only `pass` /
 `...` / a docstring / an empty block, the message says so. Assertions are
 counted syntactically: `assert` statements, calls whose name starts with
 `assert` or `expect`, `assert.*` methods, and `pytest.raises` / `warns` /
-`deprecated_call` blocks.
+`deprecated_call` blocks. In JavaScript, calls through any name bound to Node's
+assertion module count too (`const t = require("node:assert")`, `import { equal }
+from "assert/strict"`).
+
+**Standalone assertion scripts (JavaScript and TypeScript).** A file that asserts
+with Node's own module (`assert`, `assert/strict`, with or without `node:`) and has
+no framework test case is read as a script that verifies by running. Its units are
+the top level (`<script>`) and each named function (`checkRooms`, `main > visit`).
+VERIFY004 reports, once per unit:
+
+* assertions still written that can no longer fail the script. They are never reached:
+  their function is not used any more, they follow a `process.exit()`, `return` or
+  `throw` in the same block, or they sit under `if (false)`. Or their failure is
+  discarded, by an empty `catch` or an empty `.catch` handler;
+* a unit that ran assertions and has none now, unless as many appeared elsewhere in
+  the script (a helper extracted from the top level);
+* a script that ran assertions and runs none at all;
+* an added assertion that is always true.
+
+A lower count that is not zero is not reported: a loop can replace ten assertions.
 
 **Severity and gating.** Every VERIFY finding carries
 `rules.verification.severity`: `"warning"` by default in every profile
@@ -1380,10 +1399,19 @@ decision 24):
   file, through a resolved edge of the module graph, ships that code while the
   production rules skip it. Reported at the import, at `rules.role_integrity.severity`.
 * **What it contains (approximate).** A test-role file with no test case
-  (`test_*` functions and methods; `describe`/`it`/`test` calls) that matches
+  (`test_*` functions and methods; `describe`/`it`/`test` calls; or a standalone
+  assertion script, below) that matches
   none of `rules.role_integrity.support_files` (conftest, `__init__.py`,
   fixture and helper files, support modules, mocks, factories, ...). Reported at line 1, at
   `empty_test_severity` (`review` by default).
+
+**A standalone Node script counts as a test when it verifies something by running**:
+at least one call into `node:assert` is reached from its top level, directly or
+through the functions it uses, and can fail. Importing the module is not enough, and
+neither are `assert.ok(true)`, an assertion in a function nothing uses, or one whose
+failure an empty `catch` discards. A file that exports code counts only with a main
+guard (`if (require.main === module)`, `import.meta.main`); otherwise it is a module
+other files load. The message says which of these is missing.
 
 The third direction needs a base revision and is a `VERIFY003` finding: a file
 the base classified as production that the head classifies as test, by a new

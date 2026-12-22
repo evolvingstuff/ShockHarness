@@ -27,6 +27,7 @@ from shockharness.ir.model import (
     MARKER_SKIP,
     MARKER_XFAIL,
     MODULE_SCOPE,
+    NO_SCRIPT,
     CaseFact,
     Comment,
     SkipMarker,
@@ -346,4 +347,5 @@ def collect_python_verification(
         markers=tuple(markers),
         suppressions=python_directives(comments),
         cases=tuple(cases),
+        script=NO_SCRIPT,
     )

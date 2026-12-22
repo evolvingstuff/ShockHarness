@@ -587,13 +587,46 @@ class CaseFact:
 
 
 @dataclass(frozen=True)
+class ScriptCheck:
+    """One unit of a standalone assertion script: its top level (``<script>``) or a named
+    function (``checkRooms``, ``main > visit``).
+
+    ``assertions`` counts the calls that can run when the script does and whose failure
+    leaves the unit; ``unrun`` the ones written in it that cannot (the function is never
+    used, the code follows an exit or sits under ``if (false)``) or whose failure an empty
+    ``catch`` discards. ``tautologies`` are the running assertions that cannot fail.
+    """
+
+    name: str
+    span: Span
+    assertions: int
+    unrun: int
+    tautologies: tuple[Tautology, ...]
+    body_empty: bool
+
+
+@dataclass(frozen=True)
+class ScriptFacts:
+    """A JavaScript file that asserts with Node's assertion module and has no framework
+    test case. ``standalone`` is false when it exports code and has no main guard
+    (``require.main === module``): then it is a module other files load, not a script."""
+
+    standalone: bool
+    checks: tuple[ScriptCheck, ...]
+
+
+NO_SCRIPT = ScriptFacts(standalone=False, checks=())
+
+
+@dataclass(frozen=True)
 class VerificationFacts:
     markers: tuple[SkipMarker, ...]
     suppressions: tuple[SuppressionDirective, ...]
     cases: tuple[CaseFact, ...]
+    script: ScriptFacts
 
 
-NO_VERIFICATION = VerificationFacts(markers=(), suppressions=(), cases=())
+NO_VERIFICATION = VerificationFacts(markers=(), suppressions=(), cases=(), script=NO_SCRIPT)
 
 
 # --- Guardrail facts (H3) ----------------------------------------------------------------

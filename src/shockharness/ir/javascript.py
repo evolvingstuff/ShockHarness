@@ -294,7 +294,7 @@ def _extract_facts(
         functions=collect_javascript_functions(source, root, comments),
         imports=imports,
         bindings=collect_javascript_bindings(source, root),
-        verification=collect_javascript_verification(source, root, comments),
+        verification=collect_javascript_verification(source, root, comments, imports),
         guardrails=guardrails,
         asynchrony=asynchrony,
         catalog=catalog,

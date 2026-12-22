@@ -7693,3 +7693,34 @@ Windows-specific skips and one declared exception boundary predate this change.
 No thresholds were changed. The final guard on required policy keys removed four
 GUARD001 advisories. Reran the non-serial tests, wheel test, mutation checks,
 Ruff, mypy, the cached self-check and the working-tree comparison after that guard.
+
+## Standalone Node assertion scripts (2026-12-22)
+
+A feature request Tom pasted from a game project on 0.36.0: 42 scripts that assert with
+`node:assert/strict` and use no framework were all reported by ROLE001 as empty tests.
+
+- **What counts** (`ir/javascript_scripts.py`): the walk starts at the top level and
+  follows named functions from running code that mentions them. An assertion counts when it
+  is reached and its failure is not discarded; ROLE001 also needs one that is not always
+  true. A file that exports code needs a main guard. Assertion recognition moved to
+  `ir/javascript_assertions.py`, which now follows every name bound to Node's module.
+- **VERIFY004** compares the top level and each named function. A lower count alone is not
+  reported (a refactor is as likely), so deleting some of a unit's assertions is not seen.
+- **Changed while testing:** the first version reported assertions moved from the top level
+  into a new helper as removed. A unit that lost all of them is now reported only when
+  too few appeared elsewhere in the script.
+- **Measured on the game, read only:**
+  - ROLE001 went from 42 to 1, and no other finding changed (22,876 to 22,835). The one
+    left throws from its own `check()` helper.
+  - Sabotaging the 41 recognized scripts was always reported: `process.exit(0)` at the top
+    (41 of 41), assertions deleted (41 of 41), the module replaced by a stub (41 of 41),
+    `assert.ok(true)` (29 of the 29 scripts it applied to).
+  - The 20 past edits to them in git gave no finding.
+- **MetaList:** in a sample of 152 files that mention `assert` (every third one), the
+  framework test cases are the same as before. Its browser regressions export their checks
+  for a runner, so they are not scripts by this definition.
+
+Cache schema 46, because the verification facts have a new field.
+
+Evidence: 68 tests in `tests/unit/test_assertion_scripts.py`. ruff, ruff format,
+`mypy --strict src`, 1769 tests (not serial) and 1 serial, and `check .` pass.

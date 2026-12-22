@@ -46,6 +46,7 @@ from shockharness.ir.model import (
     CaseFact,
     ImportFact,
     RustStructure,
+    ScriptCheck,
     SkipMarker,
     Span,
     SuppressionDirective,
@@ -271,8 +272,8 @@ def _verify004(
     context: _Context, head: VerificationFacts, base: VerificationFacts
 ) -> list[Finding]:
     findings: list[Finding] = []
-    head_tautologies = [(c.name, t.text, t.span) for c in head.cases for t in c.tautologies]
-    base_tautologies = [(c.name, t.text, t.span) for c in base.cases for t in c.tautologies]
+    head_tautologies = _tautologies(head)
+    base_tautologies = _tautologies(base)
     for case_name, text, span in _added(head_tautologies, base_tautologies, _tautology_key):
         message = (
             f"assertion {text} added to {case_name} can never fail "
@@ -301,7 +302,82 @@ def _verify004(
             )
         evidence = f"{case.name}: {before.assertions} -> {case.assertions} assertion(s)"
         findings.append(_finding(VERIFY004, context, case.span, message, evidence, case.name))
+    findings.extend(_weakened_script(context, head, base))
     return findings
+
+
+def _tautologies(facts: VerificationFacts) -> list[tuple[str, str, Span]]:
+    units = [(c.name, c.tautologies) for c in facts.cases]
+    units.extend((c.name, c.tautologies) for c in facts.script.checks)
+    return [(name, t.text, t.span) for name, tautologies in units for t in tautologies]
+
+
+def _weakened_script(
+    context: _Context, head: VerificationFacts, base: VerificationFacts
+) -> list[Finding]:
+    """A standalone assertion script (JavaScript) whose assertions stopped running or are
+    gone: judged per unit it still has, and as a whole when nothing is left of them."""
+    before = {check.name: check for check in base.script.checks}
+    moved = _gained(head.script.checks, before)
+    findings: list[Finding] = []
+    for check in head.script.checks:
+        if check.name not in before:
+            continue
+        message = _weakened_unit(context, check, before[check.name], moved)
+        if message is None:
+            continue
+        evidence = f"{check.name}: {before[check.name].assertions} -> {check.assertions} running"
+        findings.append(_finding(VERIFY004, context, check.span, message, evidence, check.name))
+    total = sum(check.assertions for check in base.script.checks)
+    left = sum(check.assertions for check in head.script.checks)
+    left += sum(case.assertions for case in head.cases)
+    if len(findings) == 0 and total > 0 and left == 0:
+        message = (
+            f"this script ran {total} assertion(s) {context.base_label} and runs none now; "
+            "it can no longer fail"
+        )
+        span = Span(FIRST_LINE, FIRST_COLUMN, FIRST_LINE, FIRST_COLUMN)
+        findings.append(_finding(VERIFY004, context, span, message, f"{total} -> 0 running", None))
+    return findings
+
+
+def _gained(checks: Sequence[ScriptCheck], before: Mapping[str, ScriptCheck]) -> int:
+    """The running assertions the script's units have beyond what they had before: where
+    another unit's assertions may have moved (a helper extracted from the top level)."""
+    gained = 0
+    for check in checks:
+        had = before[check.name].assertions if check.name in before else 0
+        gained += max(check.assertions - had, 0)
+    return gained
+
+
+def _weakened_unit(
+    context: _Context, check: ScriptCheck, before: ScriptCheck, moved: int
+) -> str | None:
+    """Why the unit verifies less than before, None when it does not. A lower count alone is
+    no weakening (a loop can replace ten assertions): it must be zero, with too few new ones
+    elsewhere in the script to have moved there, or the assertions must still be written
+    where they no longer run."""
+    if check.assertions >= before.assertions:
+        return None
+    stopped = min(check.unrun - before.unrun, before.assertions - check.assertions)
+    if stopped > 0:
+        return (
+            f"{stopped} of the {before.assertions} assertion(s) {check.name} ran "
+            f"{context.base_label} can no longer fail the script: still written, but never "
+            "reached, or their failure is discarded by an empty catch"
+        )
+    if check.assertions > 0 or moved >= before.assertions:
+        return None
+    if check.body_empty and not before.body_empty:
+        return (
+            f"the body of {check.name} is now empty; it ran {before.assertions} assertion(s) "
+            f"{context.base_label}"
+        )
+    return (
+        f"{check.name} ran {before.assertions} assertion(s) {context.base_label} and has none "
+        "now; it can no longer fail"
+    )
 
 
 def _deleted_tests(

@@ -45,6 +45,7 @@ from shockharness.ir.model import (
     DIRECTIVE_SCOPE_REGION,
     MARKER_SKIP,
     MODULE_SCOPE,
+    NO_SCRIPT,
     CaseFact,
     Comment,
     SkipMarker,
@@ -334,4 +335,5 @@ def collect_csharp_verification(
         markers=tuple(sorted(tests.markers, key=lambda m: (m.span, m.test))),
         suppressions=tuple(found),
         cases=tuple(sorted(tests.cases, key=lambda c: (c.span, c.name))),
+        script=NO_SCRIPT,
     )

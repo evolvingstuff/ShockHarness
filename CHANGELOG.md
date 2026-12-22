@@ -5,6 +5,21 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
 
 ## [Unreleased]
 
+### Added
+- **Standalone Node assertion scripts are tests.** A JavaScript or TypeScript file that
+  verifies by running (`node verify-map.cjs`) and asserts with `node:assert`, with no test
+  framework, no longer gets `ROLE001`'s "contains no test case". At least one assertion
+  must be reached from the top level, directly or through the script's own functions, and be
+  able to fail; importing the module is not enough, and a file that exports code needs a
+  main guard. The message now says what is missing.
+- **VERIFY004 compares those scripts between revisions:** assertions that are gone, always
+  true, never reached any more (an early `process.exit()`, `if (false)`, a check nothing
+  calls), or discarded by an empty `catch`.
+
+### Changed
+- In framework tests, assertions called through other names bound to `node:assert`
+  (`import { equal } from "node:assert"`) are counted. Cache schema "46".
+
 ## [0.36.0] - 2026-12-12
 
 **Upgrading from 0.35.0.** Existing baseline files must be rebuilt from the

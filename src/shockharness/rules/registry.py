@@ -1124,7 +1124,10 @@ VERIFY004 = RuleSpec(
         "assert!(true) and assert_eq!(x, x), in tests/ and in inline tests. A "
         "test (matched by qualified name, renames followed) whose assertion count was "
         "above zero at the base revision and is zero at head; a test whose body is only "
-        "pass / ... / a docstring / an empty block at head and was not at base."
+        "pass / ... / a docstring / an empty block at head and was not at base. In a standalone "
+        "Node assertion script, its top level and each named function are compared the same "
+        "way, and assertions still written but no longer reached, or discarded by an empty "
+        "catch, are reported by count."
     ),
     limitations=(
         "Needs a base revision. Known patterns only: an assertion weakened to something "
@@ -2314,9 +2317,11 @@ ROLE001 = RuleSpec(
     guarantees=(
         "An import, resolved through the cross-file module graph, from a production-role file "
         "to a test-role file: exact, at the import. A test-role file whose verification facts "
-        "hold no test case (test_* functions and methods; describe/it/test calls) and that "
-        "matches none of rules.role_integrity.support_files (conftest, fixtures, helpers, "
-        "mocks, __init__.py, ...): reported at rules.role_integrity.empty_test_severity "
+        "hold no test case (test_* functions and methods; describe/it/test calls), that is "
+        "not a standalone Node script whose own assertions run (node:assert, reached from its "
+        "top level and able to fail), and that matches none of "
+        "rules.role_integrity.support_files (conftest, fixtures, helpers, mocks, "
+        "__init__.py, ...): reported at rules.role_integrity.empty_test_severity "
         "(review by default). In a revision diff, a file the base revision classified as "
         "production that the head classifies as test (re-globbed or renamed under tests/) is "
         "a VERIFY003 finding."
@@ -2324,7 +2329,9 @@ ROLE001 = RuleSpec(
     limitations=(
         "Only resolved module edges count; an import the graph cannot resolve (dynamic, "
         "through a package re-export it does not follow) is not seen. A helper that only "
-        "tests import but that holds real logic is not judged."
+        "tests import but that holds real logic is not judged. A script that checks with a "
+        "helper of its own (if (!ok) throw) instead of node:assert, or that exports its checks "
+        "for a runner to call, still looks empty."
     ),
     remediation=(
         "Move the shared code out of the test tree into production (where the rules apply), "

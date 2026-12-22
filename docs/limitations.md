@@ -295,6 +295,11 @@ Stated so that a clean report is never read as more than it is.
   not judged. Assertions are counted syntactically; a test that moved its
   checks into a helper whose name does not start with `assert` or `expect`
   looks as if it lost them.
+* In a standalone assertion script, a function runs when running code mentions its name
+  (scopes are not told apart), and callbacks and methods count as running where they are
+  written. A `.catch(console.error)` that logs and lets the script exit 0, a condition
+  that is false only at run time, a dynamic `import()` of the assertion module, and
+  some but not all of a unit's assertions being deleted are not seen.
 * Matching is by file (following git's rename detection) and by test name. A
   renamed test function or a file git does not recognise as renamed makes its
   existing markers and suppressions look added. A file whose base version could
@@ -642,6 +647,13 @@ Stated so that a clean report is never read as more than it is.
 * A helper that only tests import but that holds real logic is not judged; the
   empty-test check recognizes test cases syntactically (the VERIFY test-case
   facts) and support files by glob.
+* A standalone script is recognized by Node's assertion module only. One that checks
+  with a helper of its own (`if (!ok) throw Error(...)`) looks like any validation in
+  production code, and one that exports its checks for a separate runner to call looks
+  like a module: both are reported as empty tests. Use `node:assert`, add a main guard,
+  or list the file in `support_files`.
+* A production program renamed as a test that asserts something about itself when it
+  starts passes the empty-test check. `VERIFY003` reports the reclassification.
 * The diff side compares roles of files that exist at both revisions (renames
   followed); a new file added directly under `tests/` is not a reclassification.
 

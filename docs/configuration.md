@@ -877,7 +877,7 @@ rules see them. The full default lists are in `defaults.toml`.
 [tool.shockharness.rules.role_integrity]
 enabled = true
 severity = "warning"              # a production file importing a test-role file
-empty_test_severity = "review"    # a test-role file with no test case
+empty_test_severity = "review"    # a test-role file with no test case and no running node:assert script
 support_files = ["**/conftest.py", "**/__init__.py", "**/fixtures/**", "**/support/**", "**/*fixture*", "**/*helper*", "**/*_support.*", ...]
 ```
 

@@ -7,7 +7,9 @@ claim "this is a test" is checked from two directions, in the cross-file phase:
   through a resolved edge of the module graph, ships that test-role code. The finding is
   at the import, in the production file;
 * **what it contains** (review by default): a test-role file whose verification facts
-  hold no test case, and that matches none of ``support_files``. In Rust (R4), a test file
+  hold no test case, and that matches none of ``support_files``. A JavaScript script that
+  verifies by running (Node's assertion module, no framework) counts when an assertion
+  that can fail runs in it (``ir/javascript_scripts.py``). In Rust (R4), a test file
   that declares other files as modules (``mod util;``) gathers a test crate, and a file
   another test file declares that way is one of its modules: neither is judged.
 
@@ -22,7 +24,13 @@ from shockharness.complexity.callgraph import CONFIDENCE_RESOLVED, CallGraph
 from shockharness.complexity.rust_calls import module_candidates
 from shockharness.findings import STATUS_VIOLATION, Finding
 from shockharness.globs import compile_globset
-from shockharness.ir.model import CONFIDENCE_APPROXIMATE, CONFIDENCE_EXACT, ModuleFacts, Span
+from shockharness.ir.model import (
+    CONFIDENCE_APPROXIMATE,
+    CONFIDENCE_EXACT,
+    ModuleFacts,
+    ScriptFacts,
+    Span,
+)
 from shockharness.roles import ROLE_PRODUCTION, ROLE_TEST
 from shockharness.rules.registry import ROLE001
 from shockharness.source import SourceText
@@ -114,6 +122,35 @@ def _test_crate_parts(files: Mapping[str, RoleFile]) -> frozenset[str]:
     return frozenset(found)
 
 
+def _able_to_fail(script: ScriptFacts) -> int:
+    """The assertions that run when the script does and are not always true."""
+    return sum(check.assertions - len(check.tautologies) for check in script.checks)
+
+
+def _why_not_a_test(script: ScriptFacts) -> str:
+    """What a file with no framework test case holds instead."""
+    written = sum(check.assertions + check.unrun for check in script.checks)
+    if written == 0:
+        return "contains no test case"
+    if _able_to_fail(script) == 0:
+        return (
+            f"contains no test case, and none of its {written} assertion(s) both runs and can "
+            "fail when the file is run as a script"
+        )
+    return (
+        "contains no test case, and is not a standalone script either: it exports code "
+        "without a main guard (require.main === module)"
+    )
+
+
+def _verifies(facts: ModuleFacts) -> bool:
+    """The file holds a framework test case, or is a script whose assertions can fail."""
+    verification = facts.verification
+    if len(verification.cases) > 0:
+        return True
+    return verification.script.standalone and _able_to_fail(verification.script) > 0
+
+
 def _empty_tests(files: Mapping[str, RoleFile], settings: Mapping[str, Any]) -> list[Finding]:
     support = compile_globset([str(g) for g in settings["support_files"]])
     severity = str(settings["empty_test_severity"])
@@ -122,14 +159,15 @@ def _empty_tests(files: Mapping[str, RoleFile], settings: Mapping[str, Any]) -> 
     for file in files.values():
         if not file.applies or file.role != ROLE_TEST or support.matches(file.path):
             continue
-        if len(file.facts.verification.cases) > 0 or file.path in gathered:
+        if _verifies(file.facts) or file.path in gathered:
             continue
         found.append(
             _finding(
                 severity,
                 file,
                 FIRST_LINE_SPAN,
-                f"{file.path} is {_classified(file)} but contains no test case; if it is support "
+                f"{file.path} is {_classified(file)} but "
+                f"{_why_not_a_test(file.facts.verification.script)}; if it is support "
                 "code, list it in rules.role_integrity.support_files, otherwise it should not be "
                 "exempt from the production rules",
                 CONFIDENCE_APPROXIMATE,
