@@ -5,6 +5,15 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
 
 ## [Unreleased]
 
+## [0.37.1] - 2026-12-22
+
+The same code as 0.37.0, whose upload to PyPI was held up because GitHub had no macOS
+machines free for its tests. Upgrading from 0.36.0: see the notes for 0.37.0 below.
+
+### Changed
+- ShockHarness's own releases no longer wait for GitHub's macOS test jobs. Those still run on
+  every push and pull request; before a release the same tests run on a Mac by hand.
+
 ## [0.37.0] - 2026-12-22
 
 Standalone Node assertion scripts are recognized as tests.

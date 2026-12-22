@@ -2,8 +2,8 @@
 
 Releases are tag-triggered (specification section 20, decision 9). Pushing a
 tag `vX.Y.Z` runs `.github/workflows/publish.yml`, which runs the full CI
-workflow (ubuntu, macos, windows x Python 3.11-3.14, the self-gate, the
-package smoke test, and the consumer-example upgrade check), builds the wheel
+workflow (ubuntu, windows x Python 3.11-3.14, the self-gate, the package smoke
+test, and the consumer-example upgrade check), builds the wheel
 and sdist with `python -m build`, refuses to continue unless the tag equals
 `src/shockharness/version.py`, and publishes to PyPI through **trusted
 publishing**. No API token is stored in the repository or in GitHub secrets.
@@ -61,7 +61,10 @@ publishing**. No API token is stored in the repository or in GitHub secrets.
    python -m build && python scripts/consumer_upgrade_check.py --dist dist --examples examples
    ```
 
-5. Commit (`Release X.Y.Z`), then tag and push the tag:
+5. Commit (`Release X.Y.Z`). On a Mac, run the steps of `.github/workflows/macos.yml` on
+   that commit, with the oldest and the newest supported Python: a release does not wait
+   for GitHub's macOS jobs, which often get no machine. If those jobs have results for the
+   commit, read them too; a test failure there stops the release. Then tag and push the tag:
 
    ```bash
    git tag -a vX.Y.Z -m "shockharness X.Y.Z"
@@ -80,7 +83,8 @@ publishing**. No API token is stored in the repository or in GitHub secrets.
 
 ## What the workflow checks before publishing
 
-* The full CI matrix passed on the tagged commit (`uses: ./.github/workflows/ci.yml`).
+* The Linux and Windows CI matrix passed on the tagged commit
+  (`uses: ./.github/workflows/ci.yml`). macOS is checked by hand (step 5).
 * `GITHUB_REF_NAME` equals `v` + `__version__`.
 * `dist/` contains `shockharness-X.Y.Z-py3-none-any.whl` and `shockharness-X.Y.Z.tar.gz`.
 * The wheel installs in a clean venv and `shockharness version` prints `shockharness X.Y.Z`.

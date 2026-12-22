@@ -1,0 +1,49 @@
+name: macOS
+
+# The steps of ci.yml's test job, on macOS. A workflow of its own, so that a release does not
+# wait for it: GitHub cancels a job that gets no macOS machine within 15 minutes, which
+# stopped the uploads of 0.34.0 and 0.37.0. Before a release, the same steps run on a Mac by
+# hand (docs/releasing.md, step 5).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: macos-latest / py${{ matrix.python }}
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Ruff
+        run: |
+          ruff check src tests scripts evals
+          ruff format --check src tests scripts evals
+      - name: mypy (strict, src)
+        run: mypy
+      - name: Tests
+        run: pytest -q -n auto -m "not serial"
+      - name: Timing tests (alone)
+        run: pytest -q -m serial
+      - name: Self-compliance gate
+        run: shockharness check src tests scripts evals --format text
+      - name: Config validates
+        run: shockharness config validate
+      - name: Version subcommand
+        run: shockharness version
