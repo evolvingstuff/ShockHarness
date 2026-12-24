@@ -7791,3 +7791,14 @@ commits, all for configuration changes and in wording it already had. None of th
 in its history would have been reported as leaving the analysis or changing role.
 
 The audit's smaller points are left open, in `docs/ideas.md`.
+
+## Release 0.38.0 (2026-12-24)
+
+On Tom's go-ahead ("Push it"; "and obviously we need to update the PyPI version").
+
+- **Before tagging edff9fd,** the steps of `macos.yml` on this Mac with Python 3.11 and 3.14
+  (1983 tests and the serial one), the gate, the build and the consumer check (14 steps)
+  passed. Linux and Windows had passed on 300bd41, the commit with the fixes.
+- **Published:** run 51628530855 passed; PyPI lists 0.38.0 with a wheel and an sdist, and
+  `uvx --from shockharness==0.38.0 shockharness version` prints it. GitHub's macOS jobs for
+  the commit had not started by then.
