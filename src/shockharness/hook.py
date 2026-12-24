@@ -62,7 +62,16 @@ FILE_PATH = "file_path"
 # Tools whose input names the file they changed; every other tool (Bash) may change any
 # file, so the files git shows as changed are checked instead.
 EDIT_TOOLS = frozenset({"Edit", "Write", "MultiEdit"})
-GIT_STATUS = ("status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all")
+# (A project's ``submodule.<name>.ignore`` setting must not hide a submodule's edits.)
+GIT_STATUS = (
+    "status",
+    "--porcelain=v1",
+    "-z",
+    "--no-renames",
+    "--untracked-files=all",
+    "--ignore-submodules=none",
+)
+GIT_ENTRY = ".git"  # a directory in a repository, a file in a submodule
 GIT_NUL = "\0"
 # A porcelain v1 entry is "XY PATH": two status letters, a space, the path.
 GIT_STATUS_WIDTH = 2  # the two status letters "XY" (git status --porcelain=v1)
@@ -189,26 +198,73 @@ def _status_paths(text: str) -> list[str]:
     return found
 
 
-def _shell_files(root: Path) -> Candidates:
-    """Files a shell command may have changed: the source files git shows as modified,
-    added or untracked. Without git, shell edits cannot be seen."""
+def _uncommitted(root: Path) -> tuple[list[Path] | None, str]:
+    """The files git shows as modified, added or untracked under ``root``, a submodule's
+    own included; None with git's error."""
     location, error = locate_repository(root)
     if location is None:
-        return Candidates((), f"shell edits are not checked: {error}")
+        return None, str(error)
     text, error = run_git_text(root, [*GIT_STATUS, "--", "."])
     if text is None:
+        return None, str(error)
+    found: list[Path] = []
+    for name in _status_paths(text):
+        path = location.toplevel / name
+        if not path.is_dir() or path.is_symlink():
+            found.append(path)
+            continue
+        inside: list[Path] | None = None
+        if (path / GIT_ENTRY).exists():  # a submodule, or a repository inside this one
+            inside, error = _uncommitted(path)
+        if inside is None:
+            return None, f"{name}: {error}"
+        found.extend(inside)
+    return found, ""
+
+
+def _committed(root: Path, base: str) -> tuple[list[Path] | None, str]:
+    """The files of the commits made since ``base``, so that writing and committing in one
+    command does not escape. Commits a remote already has are left out: a pull brings in
+    other people's."""
+    location, error = locate_repository(root)
+    if location is None:
+        return None, str(error)
+    listed = ["log", "--format=", "--name-only", "-z", "--no-renames", f"{base}..HEAD"]
+    text, error = run_git_text(root, [*listed, "--not", "--remotes", "--", "."])
+    if text is None:
+        return None, str(error)
+    names = {name.strip("\n") for name in text.split(GIT_NUL)} - {""}
+    paths = [location.toplevel / name for name in sorted(names)]
+    return [path for path in paths if path.is_file()], ""
+
+
+def _shell_files(root: Path, base: str | None) -> Candidates:
+    """The source files a shell command may have changed: uncommitted ones, and those
+    committed since ``base``, the session's. Without git, shell edits cannot be seen."""
+    found, error = _uncommitted(root)
+    if found is None:
         return Candidates((), f"shell edits are not checked: {error}")
-    sources = [_source(location.toplevel / path, root) for path in _status_paths(text)]
-    return Candidates(tuple(sorted({s for s in sources if s is not None})), "")
+    note = ""
+    if base is not None:
+        committed, error = _committed(root, base)
+        if committed is None:
+            note = f"files committed in this session are not checked: {error}"
+        else:
+            found = [*found, *committed]
+    sources = {_source(path, root) for path in found}
+    return Candidates(tuple(sorted(s for s in sources if s is not None)), note)
 
 
-def _candidates(event: Any, root: Path) -> Candidates:
+def _candidates(event: Any, root: Path, state: Mapping[str, str]) -> Candidates:
     tool = ""
     if isinstance(event, Mapping) and TOOL_NAME in event:
         tool = str(event[TOOL_NAME])
     if tool in EDIT_TOOLS:
         return _edited_files(event, root)
-    return _shell_files(root)
+    key = BASE_PREFIX + session_of(event)
+    if key not in state:
+        return _shell_files(root, None)  # the session's first hook run: nothing before it
+    return _shell_files(root, state[key])
 
 
 def _changed(
@@ -230,11 +286,19 @@ def _feedback(
     options: AnalysisOptions,
     fail_on: str,
 ) -> tuple[str, list[str]]:
-    """The message for the files' findings at ``fail_on`` or worse, and one short line
-    per finding (rule, place) for the run log."""
+    """The message for the files that could not be analyzed and the findings at ``fail_on``
+    or worse, and one short line per each (rule, place) for the run log."""
     report = analyze_paths([root / name for name in files], root, config, options)
     parts: list[str] = []
     details: list[str] = []
+    for file in report.files:
+        if file.failed:
+            parts.append(
+                f"shockharness: {file.path} could not be analyzed after this edit, so no rule "
+                f"checked it: {file.error}. Fix it now; until then nothing here says the file "
+                "is clean.\n"
+            )
+            details.append(f"not analyzed {file.path}")
     for name in files:
         shown = _fed_back([f for f in report.findings if f.path == name], fail_on)
         if len(shown) > 0:
@@ -281,7 +345,9 @@ def _config_feedback(
     fail_on: str,
 ) -> tuple[str, list[str], dict[str, str]]:
     """(message, run-log lines, new state) for a configuration file whose content
-    changed since the hook last saw it."""
+    changed since the hook last saw it, or that is gone."""
+    if config.source.tier not in USER_TIERS:
+        return _deleted_config_feedback(root, state, fail_on)
     name = _config_name(root, config)
     if name is None:
         return "", [], {}
@@ -302,6 +368,22 @@ def _config_feedback(
     return _message(name, shown), details, changed
 
 
+CONFIG_GONE = "config-gone"  # state key: what was told about the configuration's deletion
+
+
+def _deleted_config_feedback(
+    root: Path, state: Mapping[str, str], fail_on: str
+) -> tuple[str, list[str], dict[str, str]]:
+    """What a project without a configuration file lost against the accepted revision's,
+    told once; nothing when that revision has none either."""
+    shown = _fed_back(accepted_policy(root, None).findings, fail_on)
+    told = " ".join(sorted(str(f.fingerprint) for f in shown))
+    if len(shown) == 0 or (CONFIG_GONE in state and state[CONFIG_GONE] == told):
+        return "", [], {}
+    details = [f"{f.rule_id} {f.path}:{f.span.line}" for f in shown]
+    return _message(shown[0].path, shown), details, {CONFIG_GONE: told}
+
+
 def run_post_edit(
     event_text: str,
     root: Path,
@@ -319,8 +401,8 @@ def run_post_edit(
     tool = ""
     if isinstance(event.value, Mapping) and TOOL_NAME in event.value:
         tool = str(event.value[TOOL_NAME])
-    candidates = _candidates(event.value, root)
     state = store.load_state()
+    candidates = _candidates(event.value, root, state)
     changed = _changed(root, candidates.files, state, store)
     message = ""
     details: list[str] = []
@@ -336,9 +418,11 @@ def run_post_edit(
         **skills_told,
         **remembered_base(root, event.value, state),
     }
+    if config.source.tier in USER_TIERS and CONFIG_GONE in state:
+        updates[CONFIG_GONE] = ""  # it is back: a later deletion is news again
     if len(updates) > 0:
         store.save_state({**state, **updates})
-    files = sorted({*changed, *config_changed})
+    files = sorted({*changed, *config_changed} - {CONFIG_GONE})
     details = [*details, *config_details, *skills_details]
     message = message + config_message + skills_message
     return _finish(store, tool, files, details, message, candidates.note)

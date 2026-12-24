@@ -40,6 +40,7 @@ from shockharness.constants import (
     EXIT_INTERNAL_ERROR,
     EXIT_INVALID_CONFIG,
     EXIT_OK,
+    HOOK_FEEDBACK,
     JSON_INDENT,
 )
 from shockharness.contracts.catalog import SECTION_PATH as PROPERTY_CONTRACTS_SECTION
@@ -57,12 +58,13 @@ from shockharness.hook import (
     EVENT_STOP,
     HOOK_AGENTS,
     HOOK_EVENTS,
+    HOOK_NOTICE,
     SEVERITY_ORDER,
     read_stdin,
     run_post_edit,
     write_result,
 )
-from shockharness.hook_stop import run_session_start, run_stop
+from shockharness.hook_stop import run_session_start, run_stop, stop_after_crash
 from shockharness.inventory import build_inventory
 from shockharness.inventory import render_text as render_inventory
 from shockharness.output import json as json_output
@@ -1014,14 +1016,34 @@ def _run_hook(args: argparse.Namespace) -> int:
     """The agent's hook protocol (Claude Code): 2 feeds stderr back to the agent, 1 is a
     notice to the user, 0 is clean. A configuration error is the usual exit 2: the agent
     sees it, which is right when its edit broke the configuration."""
-    config = _load_config(args)
+    # Kept for _hook_crashed.
+    args.hook_input = read_stdin()
+    args.hook_config = _load_config(args)
+    event, config = args.hook_input, args.hook_config
     if args.event == EVENT_STOP:
-        result = run_stop(read_stdin(), args.root, config, _options(args), args.base)
+        result = run_stop(event, args.root, config, _options(args), args.base)
     elif args.event == EVENT_SESSION_START:
-        result = run_session_start(read_stdin(), args.root, config)
+        result = run_session_start(event, args.root, config)
     else:
-        result = run_post_edit(read_stdin(), args.root, config, _options(args), args.fail_on)
+        result = run_post_edit(event, args.root, config, _options(args), args.fail_on)
     return write_result(result, sys.stderr)
+
+
+def _hook_crashed(args: argparse.Namespace, error: Exception) -> int:
+    """An internal error in a hook must reach the agent: exit 3 is only a notice to the
+    user, and the agent would go on as if the check had passed."""
+    problem = " ".join(f"{type(error).__name__}: {error}".split())
+    if args.event == EVENT_STOP:
+        result = stop_after_crash(args.hook_input, args.root, args.hook_config, problem)
+        return write_result(result, sys.stderr)
+    if args.event == EVENT_SESSION_START:
+        sys.stderr.write(f"shockharness hook: internal error at session start: {problem}\n")
+        return HOOK_NOTICE
+    sys.stderr.write(
+        f"shockharness hook: internal error, this edit was not checked: {problem}. This is a "
+        "bug in ShockHarness, not in the edit; tell the user.\n"
+    )
+    return HOOK_FEEDBACK
 
 
 def _run_version() -> int:
@@ -1064,12 +1086,17 @@ def main(argv: Sequence[str]) -> int:
         return EXIT_INVALID_CONFIG
     # Boundary (declared in .shockharness.toml): the process edge. Typed errors map to
     # exit 2; anything unexpected prints its full traceback and exits 3. Nothing is hidden.
+    # A hook answers in the agent's protocol instead (_hook_crashed).
+    args.hook_input, args.hook_config = "", None
     try:
         return _dispatch(args)
     except ShockHarnessError as exc:
         sys.stderr.write(f"{PROGRAM}: error: {exc}\n")
         return EXIT_INVALID_CONFIG
-    except Exception:
+    except Exception as exc:
+        if args.command == COMMAND_HOOK:
+            traceback.print_exc()
+            return _hook_crashed(args, exc)
         sys.stderr.write(
             f"{PROGRAM}: internal error (exit {EXIT_INTERNAL_ERROR}); "
             "this is a bug, please report it:\n"

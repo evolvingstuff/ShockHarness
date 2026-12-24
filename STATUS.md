@@ -7760,3 +7760,34 @@ now?").
   entries. MetaList (a clone at 533886fc) has the same 3664 findings, one with a longer
   message and the same fingerprint. ShockHarness has the same 191.
 - **Published:** run 51121975022 passed; PyPI lists 0.37.1 with a wheel and an sdist.
+
+## Loopholes closed (2026-12-24)
+
+An audit looked for changes that get past ShockHarness without a finding and found twelve; a
+second one found a rule that could go silent. Tom: "Fix the loopholes". All thirteen are
+closed. Not pushed or released.
+
+- **Settings.** VERIFY003 compared the configuration with the strict profile, so a key set
+  tighter than strict could be put back unseen, and `file_roles` and
+  `rules.call_boundaries.severity` were not compared at all. The two configurations are now
+  compared with each other. `loosening_keys.py` classifies all 248 settings, and a test
+  fails for one that is not classified.
+- **Files that leave the analysis** (moved, or replaced by a link) are VERIFY003 errors, in the
+  finish-time hook too, where a plain `mv` has not reached git yet.
+- **Exports** hold `export-ignore` files and submodules; a link out of the tree is left out
+  instead of crashing.
+- **Crashes.** A crashed hook now blocks the agent (exit 2, not 3). Long `else if` chains
+  crashed all four languages, not only the two the audit named.
+- **Hooks.** Unparseable edits, a write committed in the same command, submodule edits and a
+  deleted configuration are seen.
+- **ASYNC004** read units that were measured only when one of five other rules was on.
+
+Evidence: 211 tests in `tests/unit/test_loopholes.py` and `test_loosening_keys.py`. Each
+loophole's test in the first file fails on 9491867. ruff, ruff format, `mypy --strict src`,
+1983 tests (not serial) and 1 serial, and `check .` pass.
+On a clone of MetaList at e4e92712, `check` gives the same 3717 findings, gate and metrics as
+before, in the same time. Over its last 240 commits touching code, VERIFY003 reports four
+commits, all for configuration changes and in wording it already had. None of the 283 renames
+in its history would have been reported as leaving the analysis or changing role.
+
+The audit's smaller points are left open, in `docs/ideas.md`.

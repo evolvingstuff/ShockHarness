@@ -453,6 +453,13 @@ def render_diff(diff: DiffReport) -> str:
         f"head: {head.report.coverage['files_analyzed']} analyzed, "
         f"{head.report.coverage['files_failed']} failed, status {head.report.analysis_status}"
     )
+    for revision in (base, head):
+        if len(revision.export.submodules) > 0:
+            lines.append(
+                f"  warning: {revision.ref}: {len(revision.export.submodules)} submodule(s) not "
+                "analyzed, their commit is not in this clone (git submodule update --init): "
+                + ", ".join(revision.export.submodules)
+            )
     lines.append("  uncommitted changes are not part of HEAD; only committed trees are compared")
     for note in diff.config.notes:
         lines.append(f"  config note: {note}")

@@ -747,6 +747,15 @@
         },
         "files": {
           "type": "array"
+        },
+        "not_exported": {
+          "type": "object",
+          "required": ["links", "submodules"],
+          "properties": {
+            "links": {"type": "array", "items": {"type": "string"}},
+            "submodules": {"type": "array", "items": {"type": "string"}}
+          },
+          "description": "Additive: symbolic links out of the repository, and submodules whose commit is not in this clone; neither was analyzed."
         }
       }
     }

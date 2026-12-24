@@ -142,3 +142,21 @@ def test_removing_the_built_in_gate_is_a_deviation(tmp_path: Path) -> None:
     (tmp_path / ".shockharness.toml").write_text(config, encoding="utf-8")
     deviations = load_config(tmp_path, None).deviations
     assert any("async_lifecycle.gates" in line for line in deviations)
+
+
+def test_it_reports_when_it_is_the_only_cross_file_rule_on(tmp_path: Path) -> None:
+    """The units its call graph is built from were only measured for a hand-written list
+    of rules, which left this one out: without the others it said nothing."""
+    files = {"web/slide.js": SLIDE, "web/keys.js": KEYS}
+    off = "".join(
+        f"[tool.shockharness.{family}]\nenabled = false\n"
+        for family in ("complexity", "rules.verification")
+    )
+    others = (
+        '[[tool.shockharness.overrides]]\npaths = ["web/**"]\nreason = "test"\n'
+        'disable = ["ASYNC001", "ASYNC002", "ASYNC003", "INPUT001", "ASSERT001", "PROV001", '
+        '"GUARD001"]\n'
+    )
+    expected = found(tmp_path / "on", files)
+    assert len(expected) == 1
+    assert found(tmp_path / "off", files, HEADER + GATES + off + others) == expected

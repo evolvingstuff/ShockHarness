@@ -776,13 +776,36 @@ A configuration is looser when:
   `unsupported_sources`, `parse_errors`, `rules.verification.severity` and
   `rules.verification.rule_switching_severity` (`error` < `warning` < `review`),
   `complexity.fan_out_severity`;
-* a complexity threshold (`*_warn`) was raised;
+* a threshold was raised (complexity `*_warn`, the `magic_strings` and
+  `consistency` minimums), or a depth lowered (`rules.input.max_depth`,
+  `complexity.npath_cap`, `hooks.stop.max_blocks`);
+* a catalog lost an entry (`python_sinks`, `mock_modules`, `roles`, ...), or a
+  permission gained one (`allowed_callees`, `allowed_values`, ...), whether the
+  entry was the strict profile's or the project's own;
+* a `file_roles` list gained a glob: rules that skip files of that role stop
+  judging what it matches;
 * `include` lost a pattern or `exclude` gained one.
+
+The two configurations are compared with each other, not with the strict profile:
+a key the project had set tighter than strict and put back is reported.
+`shockharness.loosening_keys` says for every setting which way it loosens, or why
+it cannot hide a finding, and a test fails for a new setting that is in neither.
 
 Each is one finding, anchored at the key's line in the head configuration file.
 Separately, files analyzed at base that the head configuration no longer
 analyzes (the base revision's files under the head's include/exclude, renames
 followed) are one finding listing the first five paths and the count.
+
+Code can also leave the analysis with the configuration untouched:
+
+* **An analyzed file moved to where no rule looks** (`src/app.py` to
+  `src/generated/app.py`, `test_app.py` to `test_app.py.disabled`), or replaced by
+  a symbolic link: one finding per file, at
+  `rules.verification.rule_switching_severity`, since it switches every rule off for
+  that file. Without it the file's findings only counted as fixed.
+* **New source files that are not analyzed** (written under `build/`, say): one
+  finding for all of them, at `review`. Vendored libraries are the usual case, and
+  only a reviewer can tell them apart. Type declarations (`.d.ts`) don't count.
 
 The other inputs compared, each by path (renames followed):
 
@@ -1414,8 +1437,9 @@ guard (`if (require.main === module)`, `import.meta.main`); otherwise it is a mo
 other files load. The message says which of these is missing.
 
 The third direction needs a base revision and is a `VERIFY003` finding: a file
-the base classified as production that the head classifies as test, by a new
-`file_roles` glob or by moving it under one ("moved from ..."). ROLE001's
+the base classified as production that the head gives another role (test, config,
+docs, vendor or generated), by a new `file_roles` glob or by moving it under one
+("moved from ..."). ROLE001's
 category is `policy_integrity`. Unresolved imports are not seen, and a helper
 that only tests import is not judged.
 

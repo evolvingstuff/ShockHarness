@@ -378,21 +378,24 @@ class _UnitCollector:
         parent: _Builder,
         kind: str,
     ) -> None:
-        builder = self._new(kind, "", parent)
-        condition = self._new(CK_EXPR, "", builder)
-        stack.append((_T_EXPRESSION, node.test, condition))
-        then_block = self._new(CK_BLOCK, "", builder)
-        if len(node.orelse) == 1 and isinstance(node.orelse[0], ast.If):
-            chained = node.orelse[0]
-            if _is_elif(self.source, chained):
-                self.statements += 1
-                self._if(stack, chained, builder, CK_ELIF)
-                self._push_statements(stack, node.body, then_block)
-                return
+        """An ``if`` and its ``elif`` chain, in a loop: a generated chain of a thousand
+        branches must not reach the recursion limit."""
+        bodies: list[tuple[Sequence[ast.stmt], _Builder]] = []
+        while True:
+            builder = self._new(kind, "", parent)
+            condition = self._new(CK_EXPR, "", builder)
+            stack.append((_T_EXPRESSION, node.test, condition))
+            bodies.append((node.body, self._new(CK_BLOCK, "", builder)))
+            chained = node.orelse[0] if len(node.orelse) == 1 else None
+            if not isinstance(chained, ast.If) or not _is_elif(self.source, chained):
+                break
+            self.statements += 1
+            node, parent, kind = chained, builder, CK_ELIF
         if len(node.orelse) > 0:
             else_block = self._new(CK_BLOCK, "", builder)
             self._push_statements(stack, node.orelse, else_block)
-        self._push_statements(stack, node.body, then_block)
+        for body, then_block in reversed(bodies):
+            self._push_statements(stack, body, then_block)
 
     def _loop_bodies(
         self,

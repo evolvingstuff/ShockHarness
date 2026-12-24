@@ -15,11 +15,11 @@ The sources of looseness, each reported once per key:
    is a loosening. List indices are normalized away (``boundaries[3]`` and
    ``boundaries[0]`` are the same entry text) and lines are matched as a multiset, so
    reordering a list is not a loosening.
-2. **Ordered settings** that are not deviations: gate modes, ``unsupported_sources``,
-   the VERIFY severity, the fan-out severity. Moving towards the end of the order is
-   looser.
-3. **Thresholds and scope.** A raised complexity threshold; a pattern added to
-   ``exclude``; a pattern removed from ``include``.
+2. **Settings compared directly** (:mod:`shockharness.loosening_keys`), whatever the
+   strict profile says: an ordered setting moved towards its looser end, a raised
+   threshold, a catalog entry removed, a permission or a file role's glob added. Without
+   this a key set tighter than strict could be put back with no line to show for it.
+3. **Scope.** A pattern added to ``exclude``; a pattern removed from ``include``.
 4. **Property contracts** (``rules.property_contracts``, opt-in): turning the family,
    ``fail_on_unknown`` or ``allow_undeclared`` the loose way; while it is on, a sink
    (callee or assignment target) removed or requiring less, a property's ``runtime``
@@ -49,76 +49,20 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from shockharness.loosening_keys import (
+    CATALOGS,
+    DEPTHS,
+    FILE_ROLE_LISTS,
+    ORDERED_SETTINGS,
+    PERMISSIONS,
+    THRESHOLDS,
+    listed,
+)
 from shockharness.schema import call_boundary_entry, forbidden_import_entry
 
 INDEX = re.compile(r"\[\d+\]")
 LEADING_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*")
 
-# Strictest first: a later value is looser.
-ORDERED_SETTINGS: Mapping[str, tuple[str, ...]] = {
-    "gates.new_hard_violations": ("fail", "warn"),
-    "gates.legacy": ("fail", "baseline", "ignore"),
-    "gates.complexity_regressions": ("fail", "warn", "ignore"),
-    "unsupported_sources": ("fail", "warn", "ignore"),
-    "parse_errors": ("fail", "warn"),
-    "rules.verification.severity": ("error", "warning", "review"),
-    "rules.verification.rule_switching_severity": ("error", "warning", "review"),
-    # Allowing -1 is the default; a project that had it off and turns it on loosens.
-    "rules.magic_numbers.allow_unary_negative_one": ("False", "True"),
-    "rules.magic_numbers.named_constant_definitions": ("report", "allow"),
-    "rules.magic_numbers.magic004_severity": ("error", "warning", "review"),
-    "rules.magic_numbers.magic005_severity": ("error", "warning", "review"),
-    "rules.types.type002_severity": ("error", "warning", "review"),
-    "complexity.fan_out_severity": ("warning", "review"),
-    "rules.stubs.severity": ("error", "warning", "review"),
-    "rules.assertions.severity": ("error", "warning", "review"),
-    "rules.boolean_arguments.severity": ("error", "warning", "review"),
-    "rules.module_state.severity": ("error", "warning", "review"),
-    "rules.module_state.state002_severity": ("error", "warning", "review"),
-    "rules.module_state.state003_severity": ("error", "warning", "review"),
-    "rules.import_effects.severity": ("error", "warning", "review"),
-    "rules.async_lifecycle.severity": ("error", "warning", "review"),
-    "rules.stubs.stub003_severity": ("error", "warning", "review"),
-    "rules.processes.severity": ("error", "warning", "review"),
-    "rules.results.severity": ("error", "warning", "review"),
-    "rules.types.severity": ("error", "warning", "review"),
-    "rules.sleep.severity": ("error", "warning", "review"),
-    "rules.retry.severity": ("error", "warning", "review"),
-    "rules.batches.severity": ("error", "warning", "review"),
-    "rules.role_integrity.severity": ("error", "warning", "review"),
-    "rules.role_integrity.empty_test_severity": ("error", "warning", "review"),
-    "rules.input.severity": ("error", "warning", "review"),
-    "rules.assertions.assert002_severity": ("error", "warning", "review"),
-    "rules.input.input002_severity": ("error", "warning", "review"),
-    "rules.consistency.severity": ("error", "warning", "review"),
-    "rules.sentinels.severity": ("error", "warning", "review"),
-    "rules.dom.severity": ("error", "warning", "review"),
-    "rules.dom.dom002_severity": ("error", "warning", "review"),
-    "rules.dom.dom003_severity": ("error", "warning", "review"),
-    "rules.dead_code.severity": ("error", "warning", "review"),
-    "rules.dead_code.dead002_severity": ("error", "warning", "review"),
-    "rules.duplicates.severity": ("error", "warning", "review"),
-    "rules.duplicates.dup002_severity": ("error", "warning", "review"),
-    "rules.import_boundaries.severity": ("error", "warning", "review"),
-    "rules.godot_names.severity": ("error", "warning", "review"),
-    "rules.godot_names.godot002_severity": ("error", "warning", "review"),
-    "rules.godot_names.godot004_severity": ("error", "warning", "review"),
-    "rules.magic_strings.mode": ("fail", "review"),
-}
-# A higher value reports less.
-THRESHOLDS = (
-    "complexity.cognitive_warn",
-    "complexity.cyclomatic_warn",
-    "complexity.max_nesting_warn",
-    "complexity.npath_warn",
-    "complexity.fan_out_warn",
-    "complexity.max_lines_warn",
-    "rules.types.annotated_share",  # TYPE002: a higher share needed before it reports
-    "rules.types.min_annotated_functions",
-    "rules.duplicates.min_statements",  # DUP001/DUP002: larger functions only
-    "rules.duplicates.min_tokens",
-    "rules.duplicates.similarity",  # DUP002: versions must be more alike to be linked
-)
 INCLUDE_KEY = "include"
 EXCLUDE_KEY = "exclude"
 # A boundary's deviation line starts with its index (config._deviations).
@@ -161,7 +105,10 @@ def deviation_key(line: str) -> str:
 
 
 def _normalized(line: str) -> str:
-    return INDEX.sub("[]", line)
+    """The line with its key's list index dropped. Only the key's: ``v[1].py`` in the text
+    after it is a glob, and widening it to ``v[123].py`` is a change."""
+    key, space, text = line.partition(" ")
+    return INDEX.sub("[]", key) + space + text
 
 
 def new_deviations(before: Sequence[str], after: Sequence[str]) -> list[str]:
@@ -211,6 +158,52 @@ def _thresholds(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[Loo
                 Loosening(key, f"{key} raised from {old} to {new}: fewer units are reported")
             )
     return found
+
+
+def _depths(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[Loosening]:
+    found: list[Loosening] = []
+    for key in DEPTHS:
+        if not has_key(before, key) or not has_key(after, key):
+            continue
+        old, new = value_at(before, key), value_at(after, key)
+        if new < old:
+            found.append(Loosening(key, f"{key} lowered from {old} to {new} (looser)"))
+    return found
+
+
+def _both_lists(
+    before: Mapping[str, Any], after: Mapping[str, Any], key: str
+) -> tuple[Sequence[Any], Sequence[Any]]:
+    if not has_key(before, key) or not has_key(after, key):
+        return (), ()
+    return value_at(before, key), value_at(after, key)
+
+
+def _lists(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[Loosening]:
+    """A catalog entry removed, a permission added, a file role given to more files."""
+    found: list[Loosening] = []
+    for key in CATALOGS:
+        old, new = _both_lists(before, after, key)
+        removed = [v for v in old if not listed(key.split(".")[1], v, new)]
+        if len(removed) > 0:
+            names = ", ".join(map(repr, removed))
+            found.append(Loosening(key, f"{key} no longer lists {names}: nothing covers them"))
+    for key in PERMISSIONS:
+        old, new = _both_lists(before, after, key)
+        added = [v for v in new if v not in old]
+        if len(added) == 0:
+            continue
+        names = ", ".join(map(repr, added))
+        meaning = "what they cover is no longer reported"
+        if key in FILE_ROLE_LISTS:
+            meaning = "rules that skip files of that role no longer judge the files they match"
+        found.append(Loosening(key, f"{key} adds {names}: {meaning}"))
+    return found
+
+
+# Keys whose deviation line lists everything that differs from strict, so its text also
+# changes when the setting is tightened part of the way: the direct comparison decides.
+AGGREGATED_LINES = frozenset({*CATALOGS, *PERMISSIONS, *THRESHOLDS, *DEPTHS})
 
 
 def _scope(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[Loosening]:
@@ -609,16 +602,21 @@ def loosenings(
     after_deviations: Sequence[str],
 ) -> list[Loosening]:
     """Everything in ``after`` that is looser than ``before``, one entry per cause."""
-    found = [
+    compared = [
+        *_ordered(before_values, after_values),
+        *_thresholds(before_values, after_values),
+        *_depths(before_values, after_values),
+        *_lists(before_values, after_values),
+        *_scope(before_values, after_values),
+    ]
+    looser = {item.key for item in compared}
+    lines = [
         Loosening(deviation_key(line), line)
         for line in new_deviations(before_deviations, after_deviations)
     ]
+    found = [i for i in lines if i.key not in AGGREGATED_LINES or i.key in looser]
     reported = {item.key for item in found}
-    for item in [
-        *_ordered(before_values, after_values),
-        *_thresholds(before_values, after_values),
-        *_scope(before_values, after_values),
-    ]:
+    for item in compared:
         if item.key in reported:
             continue
         found.append(item)

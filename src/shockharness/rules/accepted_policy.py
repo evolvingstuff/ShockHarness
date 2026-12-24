@@ -86,6 +86,9 @@ class Accepted:
     # True when it is the merge base with the default branch: a change committed here is
     # accepted only once it is on that branch, so the message says committing won't clear it.
     from_default_branch: bool
+    # The configuration file it came from (its name at the root, or the --config path);
+    # None when the revision has none and ``config`` is what ``init`` writes.
+    file: str | None
 
 
 def _commit(root: Path, revision: str) -> str | None:
@@ -163,12 +166,20 @@ def _accepted(
     commit, where, branch = accepted_revision(root)
     init_where = f"what `shockharness init` writes for the {profile} profile"
     if commit is None:
-        return Accepted(load_init_config(profile), None, f"{init_where} (no commit yet)", branch)
+        return Accepted(
+            load_init_config(profile), None, f"{init_where} (no commit yet)", branch, None
+        )
     found, config, error = _committed_config(location, commit, explicit)
     if not found:
         init_config = load_init_config(profile)
-        return Accepted(init_config, None, f"{init_where} ({where} has no configuration)", branch)
-    return Accepted(config, error, where, branch)
+        reason = f"{init_where} ({where} has no configuration)"
+        return Accepted(init_config, None, reason, branch, None)
+    file = explicit
+    if file is None and config is not None:
+        file = Path(config.source.path).name
+    elif file is None:
+        file = CONFIG_CANDIDATES[0]  # it does not load, so which one it is was not said
+    return Accepted(config, error, where, branch, file)
 
 
 def _explicit_in_repository(
@@ -184,7 +195,12 @@ def _explicit_in_repository(
     return True, source.relative_to(toplevel).as_posix()
 
 
-def _anchor(root: Path, working: EffectiveConfig) -> tuple[str, str | None]:
+def _anchor(root: Path, working: EffectiveConfig, accepted: Accepted) -> tuple[str, str | None]:
+    """(the configuration file's name, its text): the deleted one's name, with no text,
+    when the working tree has none."""
+    if working.source.tier not in USER_TIERS:
+        assert accepted.file is not None, "compared only when one of the two has a file"
+        return accepted.file, None
     source = Path(working.source.path)
     text, _error = read_text(source)
     if source.resolve().is_relative_to(root.resolve()):
@@ -196,13 +212,14 @@ def _findings(
     root: Path, working: EffectiveConfig, base: EffectiveConfig, accepted: Accepted, severity: str
 ) -> list[Finding]:
     """One finding per rule switched off since ``base``, ``accepted``'s configuration."""
-    path, text = _anchor(root, working)
+    path, text = _anchor(root, working, accepted)
     after = ""
     if accepted.from_default_branch:
         after = (
             f". Once the user accepts it, it is reported until the change is on {DEFAULT_BRANCH} "
             "(merged or pushed there): committing it on this branch does not clear it"
         )
+    gone = "" if working.source.tier in USER_TIERS else f"{path} is gone, so "
     found: list[Finding] = []
     for item in loosenings(base.values, base.deviations, working.values, working.deviations):
         if is_remedy(item, working.values):
@@ -211,7 +228,7 @@ def _findings(
         if text is not None:
             line = toml_key_line(text, item.key)
         message = (
-            f"{item.message}: this switches a rule off since {accepted.where}. Switching a "
+            f"{gone}{item.message}: this switches a rule off since {accepted.where}. Switching a "
             "rule off is the user's decision: undo the change and fix the findings, or stop "
             "and ask the user, quoting this line and your reason; do not commit it yourself"
             f"{after}"
@@ -234,8 +251,6 @@ def accepted_policy(root: Path, explicit: Path | None) -> AcceptedResult:
     """VERIFY003 for every rule switched off in ``root``'s configuration since the
     accepted configuration; ``explicit`` is the run's ``--config`` path, if any."""
     working = load_config(root, explicit)
-    if working.source.tier not in USER_TIERS:
-        return _not_compared("no project configuration file: the bundled strict defaults apply")
     location, error = locate_repository(root)
     if location is None:
         return _not_compared(f"not a git repository, so nothing can be accepted ({error})")
@@ -243,6 +258,8 @@ def accepted_policy(root: Path, explicit: Path | None) -> AcceptedResult:
     if not comparable:
         return _not_compared("the --config file is outside the repository")
     accepted = _accepted(location, root, explicit_name, str(working.values["profile"]))
+    if working.source.tier not in USER_TIERS and accepted.file is None:
+        return _not_compared("no project configuration file: the bundled strict defaults apply")
     current = working.section(VERIFICATION_SECTION)
     base: Mapping[str, Any] | None = None
     if accepted.config is not None:
@@ -267,7 +284,7 @@ def _unknown(
     severity: str,
 ) -> AcceptedResult:
     """The accepted configuration could not be loaded: one unknown finding, never a pass."""
-    path, _text = _anchor(root, working)
+    path, _text = _anchor(root, working, accepted)
     finding = policy_finding(
         path,
         FIRST_LINE,

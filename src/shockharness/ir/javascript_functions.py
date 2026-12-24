@@ -466,23 +466,28 @@ class _UnitCollector:
     def _if(
         self, stack: list[tuple[str, Node, Builder]], node: Node, parent: Builder, kind: str
     ) -> None:
-        builder = self._new(kind, "", parent)
-        condition = self._new(CK_EXPR, "", builder)
-        self._expr(stack, node.child_by_field_name(Field.CONDITION), condition)
-        then_block = self._new(CK_BLOCK, "", builder)
-        alternative = node.child_by_field_name(Field.ALTERNATIVE)
-        if alternative is not None:
+        """An ``if`` and its ``else if`` chain, in a loop (see the Python collector)."""
+        bodies: list[tuple[Node | None, Builder]] = []
+        while True:
+            builder = self._new(kind, "", parent)
+            condition = self._new(CK_EXPR, "", builder)
+            self._expr(stack, node.child_by_field_name(Field.CONDITION), condition)
+            then_block = self._new(CK_BLOCK, "", builder)
+            bodies.append((node.child_by_field_name(Field.CONSEQUENCE), then_block))
+            alternative = node.child_by_field_name(Field.ALTERNATIVE)
+            if alternative is None:
+                break
             inner = [c for c in alternative.named_children if c.type != Kind.COMMENT]
-            if len(inner) == 1 and inner[0].type == Kind.IF_STATEMENT:
-                self.statements += 1
-                self._if(stack, inner[0], builder, CK_ELIF)
-            else:
+            if len(inner) != 1 or inner[0].type != Kind.IF_STATEMENT:
                 else_block = self._new(CK_BLOCK, "", builder)
                 for child in inner:
                     self._push_block(stack, child, else_block)
-        consequence = node.child_by_field_name(Field.CONSEQUENCE)
-        if consequence is not None:
-            self._push_block(stack, consequence, then_block)
+                break
+            self.statements += 1
+            node, parent, kind = inner[0], builder, CK_ELIF
+        for consequence, then_block in reversed(bodies):
+            if consequence is not None:
+                self._push_block(stack, consequence, then_block)
 
     def _loop(self, stack: list[tuple[str, Node, Builder]], node: Node, parent: Builder) -> None:
         label = LOOP_FOR

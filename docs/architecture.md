@@ -187,6 +187,7 @@ CPython 3.14 with 0.25.2 both work. A 300-deep nesting test guards this.
 | `rules/api_catalog.py` | PROCESS001, PROCESS002, RESULT001, TYPE001, SLEEP001, RETRY001, BATCH001, STUB003 |
 | `rules/role_integrity.py` | ROLE001: production imports of test-role files (module graph), test-role files without test cases; the diff side is in `rules/policy_integrity.py` |
 | `loosening.py` | What makes one configuration looser than another (shared by `--policy` and VERIFY003) |
+| `loosening_keys.py` | Which way each setting loosens, or why it cannot hide a finding |
 | `inventory.py` | `shockharness exceptions`: inline suppressions, configuration exceptions with their source, policy attempts, baseline contents |
 | `suppressions.py` | Inline suppression parsing and SUPP001/SUPP002 |
 | `findings.py` | `Finding` (with `status` violation/unknown, `fingerprint` and `baseline` marker), `SuppressionRecord` |

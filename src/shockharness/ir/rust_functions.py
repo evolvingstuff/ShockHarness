@@ -449,19 +449,26 @@ class _UnitCollector:
         self._if(stack, node, parent, CK_IF)
 
     def _if(self, stack: _Stack, node: Node, parent: Builder, kind: str) -> None:
-        builder = self._new(kind, "", parent)
-        condition = self._new(CK_EXPR, "", builder)
-        then_block = self._new(CK_BLOCK, "", builder)
-        alternative = node.child_by_field_name(Field.ALTERNATIVE)
-        if alternative is not None and alternative.type == ELSE_CLAUSE:
+        """An ``if`` and its ``else if`` chain, in a loop (see the Python collector)."""
+        branches: list[tuple[Node, Builder, Builder]] = []
+        while True:
+            builder = self._new(kind, "", parent)
+            condition = self._new(CK_EXPR, "", builder)
+            branches.append((node, self._new(CK_BLOCK, "", builder), condition))
+            alternative = node.child_by_field_name(Field.ALTERNATIVE)
+            if alternative is None or alternative.type != ELSE_CLAUSE:
+                break
             members = _members(alternative)
-            if len(members) == 1 and members[0].type == IF_EXPRESSION:
-                self.statements += 1
-                self._if(stack, members[0], builder, CK_ELIF)
-            elif len(members) == 1:
+            if len(members) != 1:
+                break
+            if members[0].type != IF_EXPRESSION:
                 self._push_body(stack, members[0], self._new(CK_BLOCK, "", builder))
-        self._push_body(stack, node.child_by_field_name(Field.CONSEQUENCE), then_block)
-        self._expr(stack, node.child_by_field_name(Field.CONDITION), condition)
+                break
+            self.statements += 1
+            node, parent, kind = members[0], builder, CK_ELIF
+        for branch, then_block, condition in reversed(branches):
+            self._push_body(stack, branch.child_by_field_name(Field.CONSEQUENCE), then_block)
+            self._expr(stack, branch.child_by_field_name(Field.CONDITION), condition)
 
     def _match(self, stack: _Stack, node: Node, parent: Builder) -> None:
         builder = self._new(CK_SWITCH, "", parent)

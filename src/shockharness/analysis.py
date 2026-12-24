@@ -416,20 +416,14 @@ def _active_guardrails(
 def _units(
     relative_path: str, facts: ModuleFacts, config: EffectiveConfig, applied: list[str]
 ) -> tuple[UnitMetrics, ...]:
-    """ASYNC001 resolves callees through the call graph, which is built from the units, so
-    they are measured for it even when complexity is disabled (and then not reported).
+    """The cross-file rules (GRAPH_RULES) resolve callees through the call graph, which is
+    built from the units, so they are measured for them even when complexity is disabled
+    (and then not reported). One list for both: a rule in GRAPH_RULES alone went silent.
     The dead-code rules need every file's units, test files' too (they are its roots)."""
     complexity = config.section(COMPLEXITY_SECTION)
-    graph_rules = (
-        registry.ASYNC001.rule_id,
-        registry.INPUT001.rule_id,
-        registry.ASSERT001.rule_id,
-        registry.PROV001.rule_id,
-        registry.GUARD001.rule_id,
-    )
     if (
         complexity["enabled"] is True
-        or any(rule in applied for rule in graph_rules)
+        or any(rule.rule_id in applied for rule in GRAPH_RULES)
         or config.section(registry.DEAD_CODE_SECTION)["enabled"] is True
         or config.section(registry.VERIFICATION_SECTION)["enabled"] is True
     ):

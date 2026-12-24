@@ -36,12 +36,18 @@ from typing import Any
 from shockharness.contracts.catalog import catalog_issues
 from shockharness.errors import ConfigError
 from shockharness.globs import validate_glob
-from shockharness.loosening import ORDERED_SETTINGS, has_key, loosenings, value_at
+from shockharness.loosening import has_key, loosenings, value_at
+from shockharness.loosening_keys import (
+    GUARDRAIL_CATALOGS,
+    GUARDRAIL_PERMISSIONS,
+    ORDERED_SETTINGS,
+    TYPE_SWITCHES,
+    listed,
+)
 from shockharness.roles import CLASSIFIED_ROLES, FILE_ROLES_KEY, ROLE_CONFIG
 from shockharness.rules import registry
 from shockharness.rules.defaults import loosened_modes
 from shockharness.schema import (
-    MUST_USE_ENTRY,
     PROFILE_STRICT,
     PROFILES,
     SECTION_SEVERITIES,
@@ -552,10 +558,8 @@ def _unknown_deviations(values: Mapping[str, Any], strict_values: Mapping[str, A
     return found
 
 
-# H3 guardrail sections: which rules each one carries, which of its lists are catalogs
-# (removing an entry loosens) and which are permissions (adding one loosens).
-# RESULT001's section: its catalog entries may carry an argument count.
-RESULTS_SECTION = "results"
+# H3 guardrail sections: which rules each one carries. Which of their lists are catalogs
+# and which are permissions is in loosening_keys.
 GUARDRAIL_RULES = {
     "stubs": "STUB001, STUB002",
     "assertions": "ASSERT001",
@@ -578,87 +582,6 @@ GUARDRAIL_RULES = {
     "call_boundaries": "CALL001",
     "godot_names": "GODOT001, GODOT003, GODOT005",
 }
-GUARDRAIL_CATALOGS = (
-    ("stubs", "roles"),
-    ("stubs", "test_path_segments"),
-    ("stubs", "mock_modules"),
-    ("assertions", "roles"),
-    ("assertions", "external_reads"),
-    ("boolean_arguments", "roles"),
-    ("module_state", "roles"),
-    ("import_effects", "roles"),
-    ("import_effects", "python_operations"),
-    ("import_effects", "javascript_operations"),
-    ("import_effects", "csharp_operations"),
-    ("async_lifecycle", "roles"),
-    ("async_lifecycle", "python_coroutine_apis"),
-    ("async_lifecycle", "javascript_promise_apis"),
-    ("async_lifecycle", "csharp_task_apis"),
-    ("async_lifecycle", "rust_future_apis"),
-    ("async_lifecycle", "gates"),
-    ("call_boundaries", "python_disk_writes"),
-    ("call_boundaries", "javascript_disk_writes"),
-    ("call_boundaries", "python_network"),
-    ("call_boundaries", "javascript_network"),
-    ("processes", "roles"),
-    ("processes", "python_process_apis"),
-    ("processes", "javascript_process_apis"),
-    ("processes", "csharp_process_apis"),
-    ("processes", "rust_process_apis"),
-    ("processes", "python_relaunch_apis"),
-    ("results", "roles"),
-    ("results", "python_must_use"),
-    ("results", "javascript_must_use"),
-    ("results", "csharp_must_use"),
-    ("types", "roles"),
-    ("sleep", "roles"),
-    ("godot_names", "roles"),
-    ("sleep", "python_sleep_apis"),
-    ("sleep", "csharp_sleep_apis"),
-    ("sleep", "rust_sleep_apis"),
-    ("retry", "roles"),
-    ("retry", "retry_decorators"),
-    ("batches", "roles"),
-    ("input", "roles"),
-    ("input", "python_sources"),
-    ("input", "javascript_sources"),
-    ("input", "python_sinks"),
-    ("input", "javascript_sinks"),
-    ("input", "python_config_reads"),
-    ("input", "javascript_config_reads"),
-    ("consistency", "roles"),
-    ("consistency", "python_fabricators"),
-    ("consistency", "javascript_fabricators"),
-    ("consistency", "issuer_prefixes"),
-    ("sentinels", "roles"),
-    ("sentinels", "values"),
-    ("dom", "roles"),
-    ("dom", "classes"),
-    ("magic_strings", "roles"),
-    ("magic_strings", "kinds"),
-)
-TYPE_SWITCHES = (
-    "report_any",
-    "report_cast",
-    "report_non_null",
-    "report_unsafe",
-    "report_type_ignore",
-)
-GUARDRAIL_PERMISSIONS = (
-    ("boolean_arguments", "allowed_callees"),
-    ("async_lifecycle", "supervisors"),
-    ("role_integrity", "support_files"),
-    ("import_effects", "script_files"),
-    ("input", "python_validators"),
-    ("input", "javascript_validators"),
-    ("sentinels", "python_index_callees"),
-    ("sentinels", "javascript_index_callees"),
-    ("sentinels", "csharp_index_callees"),
-    ("sentinels", "rust_index_callees"),
-    ("sentinels", "standard_targets"),
-    ("magic_strings", "message_callees"),
-    ("magic_strings", "allowed"),
-)
 REVIEW = "review"
 
 
@@ -895,22 +818,11 @@ def _input_deviations(
     return found
 
 
-def _listed(section: str, value: Any, entries: Sequence[Any]) -> bool:
-    """``value`` is in ``entries``; a RESULT001 entry with an argument count
-    (``.join/1``) is also covered by the same callee without one (``.join``)."""
-    if value in entries:
-        return True
-    if section != RESULTS_SECTION:
-        return False
-    match = MUST_USE_ENTRY.fullmatch(str(value))
-    return match is not None and match.group("name") in entries
-
-
 def _guardrail_list_deviations(rules: Mapping[str, Any], strict: Mapping[str, Any]) -> list[str]:
     """A catalog entry removed, a permission added."""
     found: list[str] = []
     for section, key in GUARDRAIL_CATALOGS:
-        removed = [v for v in strict[section][key] if not _listed(section, v, rules[section][key])]
+        removed = [v for v in strict[section][key] if not listed(section, v, rules[section][key])]
         if len(removed) > 0:
             found.append(
                 f"rules.{section}.{key} no longer lists "
@@ -1160,7 +1072,10 @@ def _protect(
     kept = copy.deepcopy(dict(user_table))
     attempts: list[PolicyAttempt] = []
     reference = _deviations(policy_values, strict_values)
-    for dotted, value in sorted(_leaves(user_table, "").items()):
+    for written, value in sorted(_leaves(user_table, "").items()):
+        dotted = written
+        if written == LEGACY_CONFIGURATION_FILES and FILE_ROLES_CONFIG in policy_keys:
+            dotted = FILE_ROLES_CONFIG  # the legacy spelling sets the same globs
         if dotted not in policy_keys:
             continue
         if not has_key(policy_values, dotted):
@@ -1176,13 +1091,13 @@ def _protect(
             continue  # a tightening (or a neutral change) of a policy key is allowed
         attempts.append(
             PolicyAttempt(
-                key=dotted,
+                key=written,
                 policy_value=policy_value,
                 attempted_value=value,
                 reasons=tuple(item.message for item in found),
             )
         )
-        kept = _without(kept, dotted)
+        kept = _without(kept, written)
     return kept, attempts
 
 

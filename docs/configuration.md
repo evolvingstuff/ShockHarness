@@ -653,7 +653,8 @@ configuration loosening except a catch boundary naming one file switches a rule
 off: an `[[overrides]]` entry, a disabled rule family, a lowered severity or gate
 mode, a raised threshold, a new `exclude` pattern, a looser profile, an allowed
 value, a boundary whose `path` is a glob. `check` and the edit hook compare the
-working configuration file with the accepted one: the configuration at the merge
+working configuration file (or its absence, when it was deleted) with the accepted
+one: the configuration at the merge
 base of `HEAD` and `origin/HEAD`, else at `HEAD`, else (no commit yet, or that
 revision has no ShockHarness configuration) what `shockharness init` writes for
 the configured profile. Each rule switched off is a `VERIFY003` finding at
@@ -765,9 +766,9 @@ switch and `severity` cap) and applies to every role.
 |---|---|---|
 | `severity` | the severity of every finding of the section's rules, as in `rules.verification`: `warning` by default (`review` for BOOL001, decision 9), `error` to gate | lowered to `review` |
 | `roles` | the file roles the rules apply to; a rule is not applied to (and not listed in `rules_applied` of) a file of another role | a default role is removed |
-| `markers` | STUB001 also reports comment lines that open with one of these words | never (adding tightens) |
+| `markers` | STUB001 also reports comment lines that open with one of these words | an entry is removed |
 | `test_path_segments`, `mock_modules` | what STUB002 treats as test code | an entry is removed |
-| `allow_type_narrowing` | ASSERT001 never reports an assert that only narrows types | never (`false` tightens) |
+| `allow_type_narrowing` | ASSERT001 never reports an assert that only narrows types | set back to `true` |
 | `external_reads` | what ASSERT001 treats as external input, beyond `rules.input`'s sources and configuration reads | an entry is removed |
 | `allowed_callees` | BOOL001 skips calls whose last callee segment is listed | an entry is added |
 | `allowed` | STATE001 skips `name` in files matching `path` | always, one line per entry, with its `reason` |

@@ -5,6 +5,40 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
 
 ## [Unreleased]
 
+Ways a change could get past ShockHarness without a finding, found by an audit and closed.
+
+**Upgrading from 0.37.1.** No new dependency, no new rule and no change to the defaults or the
+configuration digest. `check` reports the same findings. `diff`, `gate` and the hooks can
+report more, for changes they used to miss. The cache schema advances to 47, so the first run
+analyzes every file again.
+
+### Added
+- **VERIFY003 reports code that leaves the analysis:** an analyzed file moved to a path that
+  is not analyzed, or replaced by a symbolic link (error); a production file moved into a
+  generated, vendor, config or docs role, as already for test; and, at review, new source
+  files that are not analyzed. Moving a file under `generated/` used to count its findings as
+  fixed.
+- **Submodules are part of a revision** when the clone has their commit; `diff` and `gate`
+  name the ones it doesn't.
+
+### Fixed
+- **Every setting is compared.** VERIFY003, `--policy` and the skills lock missed a setting
+  that was tighter than the strict profile and was put back, a file added to `file_roles`,
+  `rules.call_boundaries.severity`, and a glob widened from `[1]` to `[123]`. Tightening a
+  list part of the way is no longer reported as a loosening.
+- **Deleting the configuration file** is reported by `check` and the edit hook; only `gate`
+  saw it.
+- **A crash in a hook reaches the agent.** It exited 3, which Claude Code treats as a notice,
+  so the agent went on as if it had passed.
+- **`else if` chains of about a thousand branches** no longer crash the analysis, in any
+  language.
+- **A committed symbolic link out of the repository** no longer crashes `diff` and `gate`.
+- **`export-ignore` in `.gitattributes`** no longer hides a file from `diff` and `gate`.
+- **The edit hook** says when the edited file cannot be parsed, and checks files written and
+  committed in one command and files changed inside a submodule.
+- **The stop hook** no longer skips a second change inside a submodule.
+- **ASYNC004** reports when it is the only cross-file rule that is on.
+
 ## [0.37.1] - 2026-12-22
 
 The same code as 0.37.0, whose upload to PyPI was held up because GitHub had no macOS

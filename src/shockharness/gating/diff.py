@@ -39,10 +39,13 @@ from shockharness.findings import Finding
 from shockharness.gate import GateResult
 from shockharness.gating.baseline import SOURCE_BASE_REVISION, apply_fingerprints
 from shockharness.history.git import (
+    NO_CHANGES,
+    Export,
+    FileChanges,
     RepositoryLocation,
+    changed_files,
     export_tree,
     locate_repository,
-    renamed_files,
 )
 from shockharness.history.git import resolve_commit as git_resolve_commit
 from shockharness.report import (
@@ -93,6 +96,7 @@ class Revision:
     # between base and head, never serialized.
     verification: Mapping[str, FileVerification]
     policy: PolicySnapshot
+    export: Export  # what the revision has and the analysis did not get
 
     def to_json_dict(self) -> dict[str, Any]:
         return {
@@ -104,6 +108,10 @@ class Revision:
             "files": [f.to_json_dict() for f in self.report.files],
             "findings": len(self.report.findings),
             "suppressed": sum(1 for f in self.report.findings if f.is_suppressed),
+            "not_exported": {
+                "links": list(self.export.links),
+                "submodules": list(self.export.submodules),
+            },
         }
 
 
@@ -210,6 +218,7 @@ def analyze_revision(
     *,
     is_head: bool,
     cache: FileCache | None,
+    left_out: frozenset[str],
 ) -> Revision:
     """Export the tree at ``ref`` and analyze the part that corresponds to ``root``.
 
@@ -217,13 +226,13 @@ def analyze_revision(
     head revision, ``base_config`` (the base revision's committed configuration) is used
     to list the files the base configuration would analyze in the head tree. ``cache``
     is None for ``diff`` (an export is analyzed afresh); the finish-time hook passes the
-    base revision's own cache."""
+    base revision's own cache. ``left_out`` names submodules the base could not hold."""
     commit = resolve_commit(root, ref)
     started = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix="shockharness-") as exported:
-        error = export_tree(location.toplevel, commit, Path(exported))
-        if error is not None:
-            raise UsageError(f"cannot export revision {ref!r}: {error}", ref)
+        export = export_tree(location.toplevel, commit, Path(exported), left_out)
+        if export.error is not None:
+            raise UsageError(f"cannot export revision {ref!r}: {export.error}", ref)
         export_root = Path(exported) / location.prefix
         if not export_root.is_dir():
             where = "." if location.prefix == "" else location.prefix
@@ -248,7 +257,12 @@ def analyze_revision(
         )
         policy = take_snapshot(export_root, Path(exported), location.prefix, base_config, is_head)
     return Revision(
-        ref=ref, commit=commit, report=report, verification=outcome.verification, policy=policy
+        ref=ref,
+        commit=commit,
+        report=report,
+        verification=outcome.verification,
+        policy=policy,
+        export=export,
     )
 
 
@@ -315,14 +329,24 @@ def analyze_working_tree(
         report=report,
         verification=outcome.verification,
         policy=policy,
+        export=NOTHING_LEFT_OUT,
     )
 
 
-def _renames(location: RepositoryLocation, revisions: Sequence[str]) -> Renames:
-    found, error = renamed_files(location, revisions)
+NOTHING_LEFT_OUT = Export(error=None, links=(), submodules=())
+
+
+@dataclass(frozen=True)
+class Changes:
+    renames: Renames
+    files: FileChanges
+
+
+def _changes(location: RepositoryLocation, revisions: Sequence[str]) -> Changes:
+    found, error = changed_files(location, revisions)
     if found is None:
-        return Renames(available=False, error=error, head_to_base={})
-    return Renames(available=True, error=None, head_to_base=found)
+        return Changes(Renames(available=False, error=error, head_to_base={}), NO_CHANGES)
+    return Changes(Renames(available=True, error=None, head_to_base=found.renames), found)
 
 
 def with_verification(report: Report, result: VerificationResult) -> Report:
@@ -366,7 +390,7 @@ def _verify(
     config: EffectiveConfig,
     base: Revision,
     head: Revision,
-    renames: Renames,
+    changes: Changes,
 ) -> VerificationResult:
     """VERIFY001-VERIFY004 for the change from ``base`` to ``head``, plus the ``--policy``
     attempts, as one result for the head report."""
@@ -376,9 +400,9 @@ def _verify(
     # A change cannot switch off or lower the rules that report it doing so.
     settings = strictest_verification(config.section(VERIFICATION_SECTION), base_settings)
     verification = compare_revisions(
-        base.verification, head.verification, renames, settings, base.commit
+        base.verification, head.verification, changes.renames, settings, base.commit
     )
-    policy = compare_policy(base.policy, head.policy, renames.head_to_base, settings, base.commit)
+    policy = compare_policy(base.policy, head.policy, changes.files, settings, base.commit)
     attempts = policy_attempt_findings(config, root, settings)
     policy_findings = fingerprinted([*policy.findings, *attempts])
     rules = set(verification.coverage["rules"])
@@ -423,13 +447,29 @@ def diff_revisions(
     """
     location = _require_repository(root)
     base = analyze_revision(
-        root, location, base_ref, config, options, None, is_head=False, cache=None
+        root,
+        location,
+        base_ref,
+        config,
+        options,
+        None,
+        is_head=False,
+        cache=None,
+        left_out=frozenset(),
     )
     config = protected_gate(config, base.policy.config)
     head = analyze_revision(
-        root, location, head_ref, config, options, base.policy.config, is_head=True, cache=None
+        root,
+        location,
+        head_ref,
+        config,
+        options,
+        base.policy.config,
+        is_head=True,
+        cache=None,
+        left_out=frozenset(base.export.submodules),
     )
-    return _compared(root, config, base, head, _renames(location, (base.commit, head.commit)))
+    return _compared(root, config, base, head, _changes(location, (base.commit, head.commit)))
 
 
 def diff_working_tree(
@@ -441,7 +481,15 @@ def diff_working_tree(
     location = _require_repository(root)
     caches = open_tree_caches(root, config, options)
     base = analyze_revision(
-        root, location, base_ref, config, options, None, is_head=False, cache=caches.base
+        root,
+        location,
+        base_ref,
+        config,
+        options,
+        None,
+        is_head=False,
+        cache=caches.base,
+        left_out=frozenset(),
     )
     effective = protected_gate(config, base.policy.config)
     if effective.digest != config.digest:
@@ -449,13 +497,13 @@ def diff_working_tree(
         caches = TreeCaches(head_cache, caches.base, coverage)
     config = effective
     head = analyze_working_tree(root, location, config, options, base.policy.config, caches)
-    return _compared(root, config, base, head, _renames(location, (base.commit,)))
+    return _compared(root, config, base, head, _changes(location, (base.commit,)))
 
 
 def _compared(
-    root: Path, config: EffectiveConfig, base: Revision, head: Revision, renames: Renames
+    root: Path, config: EffectiveConfig, base: Revision, head: Revision, changes: Changes
 ) -> DiffReport:
-    combined = _verify(root, config, base, head, renames)
+    combined = _verify(root, config, base, head, changes)
     head = replace(head, report=with_verification(head.report, combined))
     base_by_fp = _by_fingerprint(base.report.findings)
     entries = _classified(base_by_fp, _by_fingerprint(head.report.findings))

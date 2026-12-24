@@ -19,6 +19,7 @@ stderr while the gate would fail, so the agent keeps working instead of saying "
 """
 
 import hashlib
+import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -52,6 +53,9 @@ PASSED_PREFIX = "stop-passed:"  # digest of the changed files at the last stop l
 HOOKS_KEY = "hooks"
 STOP_KEY = "stop"
 GIT_NUL = "\0"
+# (A project's ``submodule.<name>.ignore`` setting must not hide a submodule's edits.)
+GIT_CHANGED = ("diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=none")
+NOT_DIGESTED = "not digested:"
 DELETED = "deleted"  # a changed file's hash when it is gone from the working tree
 SHORT_COMMIT = 12
 COMPLEXITY = "complexity"  # metrics.complexity.regressions of a diff
@@ -119,9 +123,7 @@ def _changed_paths(
     (``cache``, relative to the repository), which holds the hook's own files and may
     not be ignored by git."""
     pathspec = location.prefix if location.prefix != "" else "."
-    tracked, error = run_git_text(
-        location.toplevel, ["diff", "--name-only", "-z", "--no-renames", base, "--", pathspec]
-    )
+    tracked, error = run_git_text(location.toplevel, [*GIT_CHANGED, base, "--", pathspec])
     if tracked is None:
         return None, str(error)
     untracked, error = run_git_text(
@@ -135,6 +137,16 @@ def _changed_paths(
         if p != "" and not (p.startswith(cache) and CACHE_ARTIFACT.fullmatch(p[len(cache) :]))
     }
     return sorted(paths), ""
+
+
+def _content(file: Path, store: HookStore) -> str:
+    """The changed file's hash. A directory is a submodule (git names it, whatever changed
+    inside): that and an unreadable file get a text no other stop has, so the gate runs."""
+    if not file.is_dir():
+        known = store.content_hash(file)
+        if known is not None:
+            return known
+    return f"{NOT_DIGESTED}{time.time_ns()}"
 
 
 def _change_digest(
@@ -159,7 +171,7 @@ def _change_digest(
         file = location.toplevel / path
         content = DELETED
         if file.exists():
-            content = str(store.content_hash(file))
+            content = _content(file, store)
         digest.update(f"{path}{GIT_NUL}{content}{GIT_NUL}".encode())
     return digest.hexdigest(), ""
 
@@ -196,6 +208,37 @@ def run_stop(
     diff = diff_working_tree(root, base, config, options)
     stop = Stop(session, base, changes, _continuing(event.value), stop_settings(config))
     return _verdict(store, state, stop, diff)
+
+
+def stop_after_crash(
+    event_text: str, root: Path, config: EffectiveConfig | None, problem: str
+) -> HookResult:
+    """The stop hook itself crashed (``problem``), so nothing says the change is clean: the
+    stop is blocked once, then let through with a notice to the user. ``config`` is None
+    when loading it is what crashed, and there is then no log to write to."""
+    event = parse_event(event_text)
+    told = (
+        f"shockharness stop hook: internal error, the change was not checked: {problem}. "
+        "This is a bug in ShockHarness, please report it."
+    )
+    blocked = HookResult(
+        HOOK_FEEDBACK,
+        f"{told} Nothing says this change is clean: tell the user so in your final message.\n",
+    )
+    if config is None:
+        return HookResult(HOOK_NOTICE, told + "\n") if _continuing(event.value) else blocked
+    store = HookStore(root / str(cache_settings(config)["directory"]))
+    record = {"event": "stop", "crashed": problem}
+    state = store.load_state()
+    key = BLOCKED_ON_PREFIX + session_of(event.value)
+    crash = hashlib.sha256(problem.encode()).hexdigest()
+    if _continuing(event.value) and key in state and state[key] == crash:
+        return _notice(store, told, record)
+    store.save_state({**state, key: crash})
+    if _continuing(event.value) and len(store.problems) > 0:
+        return _notice(store, told, record)  # no state to end the blocks with
+    store.log_run({**record, "exit": HOOK_FEEDBACK})
+    return blocked
 
 
 def _continuing(event: Any) -> bool:

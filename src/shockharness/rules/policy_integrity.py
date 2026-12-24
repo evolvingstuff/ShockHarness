@@ -10,7 +10,9 @@ Two sources of findings:
   revision's committed policy (its ShockHarness configuration, baselines, workflows and
   tool configuration) taken while the revision's tree is exported, and compared:
   every new deviation or otherwise looser setting (``loosening.py``), files the base
-  configuration analyzes that the head configuration does not, baselines that gained
+  configuration analyzes that the head configuration does not, files moved to where no
+  rule looks or to another role, new source files left unanalyzed (review), baselines that
+  gained
   fingerprints, workflow jobs that stopped running or started excusing ShockHarness
   (``workflows.py``), and loosened ruff / flake8 / pytest / coverage / ESLint settings
   (``tool_configs.py``).
@@ -27,12 +29,13 @@ import os
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from shockharness.config import (
     DEDICATED_FILENAMES,
     PYPROJECT_FILENAME,
+    SUPPORTED_EXTENSIONS,
     TIER_CLI,
     TIER_DEDICATED,
     TIER_PYPROJECT,
@@ -51,9 +54,10 @@ from shockharness.findings import (
     Finding,
 )
 from shockharness.gating.baseline import FINGERPRINTS_FIELD, assign_fingerprints
+from shockharness.history.git import FileChanges
 from shockharness.ir.model import Span
 from shockharness.loosening import is_remedy, loosenings, scope_changes
-from shockharness.roles import FILE_ROLES_KEY, ROLE_PRODUCTION, ROLE_TEST, role_classifier
+from shockharness.roles import FILE_ROLES_KEY, ROLE_PRODUCTION, role_classifier
 from shockharness.rules.dotnet_settings import dotnet_setting_files, is_dotnet_settings
 from shockharness.rules.registry import VERIFY003
 from shockharness.rules.rust_settings import is_rust_settings, rust_setting_files
@@ -706,7 +710,7 @@ def _role_findings(
     short: str,
     severity: str,
 ) -> list[Finding]:
-    """Files the base classified as production that the head classifies as test (by a new
+    """Files the base classified as production that the head gives another role (by a new
     glob, or by moving them under one): the production rules no longer apply (ROLE001's
     diff side, spec 21.1 decision 24)."""
     if base.config is None or head.config is None:
@@ -721,16 +725,17 @@ def _role_findings(
         if base_path not in base.own_scope:
             continue
         old, new = before.classify(base_path), after.classify(path)
-        if old.role != ROLE_PRODUCTION or new.role != ROLE_TEST:
+        if old.role != ROLE_PRODUCTION or new.role == ROLE_PRODUCTION:
             continue
         moved = "" if base_path == path else f" (moved from {base_path})"
         found.append(
             policy_finding(
                 path,
                 FIRST_LINE,
-                f"{path} was a production file at base {short} and is now classified as a test "
-                f"file by {new.pattern!r}{moved}: the production rules no longer apply to it",
-                f"role: {path} production -> test",
+                f"{path} was a production file at base {short} and is now classified as a "
+                f"{new.role} file by {new.pattern!r}{moved}: the production rules no longer "
+                "apply to it",
+                f"role: {path} production -> {new.role}",
                 "file_roles",
                 None,
                 severity,
@@ -739,10 +744,79 @@ def _role_findings(
     return found
 
 
+def _moved_out(
+    base: PolicySnapshot, head: PolicySnapshot, changes: FileChanges, short: str, severity: str
+) -> list[Finding]:
+    """Files the base analyzed that are still in the head, where no rule looks: moved to a
+    path the configuration does not analyze, or replaced by a symbolic link. Without this
+    their findings only count as fixed. It switches every rule off for the file, so it has
+    that severity (decision 35). (A file the *configuration* no longer analyzes is
+    ``_dropped_files``'s.)"""
+    if base.own_scope is None or head.own_scope is None:
+        return []
+    analyzed = head.own_scope
+    if head.scope_under_base is not None:
+        analyzed = analyzed | head.scope_under_base
+    gone = {
+        old: f"moved to {new}, which is not analyzed"
+        for new, old in changes.renames.items()
+        if new not in analyzed
+    }
+    gone |= {
+        path: "is now a symbolic link or a submodule, which is not analyzed"
+        for path in changes.retyped - analyzed
+    }
+    return [
+        policy_finding(
+            path,
+            FIRST_LINE,
+            f"{path} was analyzed at base {short} and {gone[path]}: no rule checks it any more, "
+            "so its findings are hidden, not fixed",
+            f"left analysis: {path}",
+            "configuration",
+            None,
+            severity,
+        )
+        for path in sorted(gone)
+        if path in base.own_scope
+    ]
+
+
+# Type declarations hold no code, and the default configuration leaves them out.
+DECLARATION_SUFFIXES = (".d.ts", ".d.mts", ".d.cts")
+
+
+def _added_unanalyzed(head: PolicySnapshot, changes: FileChanges, short: str) -> list[Finding]:
+    """New source files the configuration does not analyze, at review: a vendored library
+    is usual, a module written under ``build/`` is not, and only a reviewer can tell."""
+    if head.own_scope is None:
+        return []
+    added = [
+        path
+        for path in sorted(changes.added - head.own_scope)
+        if PurePosixPath(path).suffix in SUPPORTED_EXTENSIONS
+        and not path.endswith(DECLARATION_SUFFIXES)
+    ]
+    if len(added) == 0:
+        return []
+    return [
+        policy_finding(
+            added[0],
+            FIRST_LINE,
+            f"{len(added)} source file(s) added since base {short} are not analyzed "
+            f"(`include` does not match them or `exclude` does): {_listed(added)}",
+            f"{len(added)} unanalyzed file(s) added",
+            "configuration",
+            None,
+            REVIEW,
+        )
+    ]
+
+
 def compare_policy(
     base: PolicySnapshot,
     head: PolicySnapshot,
-    renames: Mapping[str, str],
+    changes: FileChanges,
     settings: Mapping[str, Any],
     base_commit: str,
 ) -> PolicyResult:
@@ -761,15 +835,19 @@ def compare_policy(
     if settings["enabled"] is not True:
         coverage["configuration"] = "disabled"
         return PolicyResult(findings=(), coverage=coverage)
+    renames = changes.renames
     if base.config is None or head.config is None:
         coverage["configuration"] = "unknown"
     short = base_commit[:COMMIT_SHORT_HEX]
     severity = str(settings["severity"])
+    rule_switching = str(settings["rule_switching_severity"])
     findings = [
-        *_config_findings(base, head, short, (severity, str(settings["rule_switching_severity"]))),
+        *_config_findings(base, head, short, (severity, rule_switching)),
         *_tool_findings(base, head, short, severity),
         *_workflow_findings(base, head, renames, short, severity),
         *_baseline_findings(base, head, renames, short, severity),
         *_role_findings(base, head, renames, short, severity),
+        *_moved_out(base, head, changes, short, rule_switching),
+        *_added_unanalyzed(head, changes, short),
     ]
     return PolicyResult(findings=tuple(findings), coverage=coverage)

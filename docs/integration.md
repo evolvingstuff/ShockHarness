@@ -259,12 +259,15 @@ on stdin and analyzes what it changed under the project's configuration (with
 the cache: about half a second on this repository). For Edit, Write and
 MultiEdit that is the file the call names. For a shell command, which may change
 any file, it is the source files `git status` shows as modified, added or
-untracked whose content differs from what the hook last analyzed. Agents often
+untracked (inside submodules too), and those committed since the session started
+unless a remote already has the commit, whose content differs from what the hook last
+analyzed. Agents often
 write files through the shell (every builder in the under-the-gate experiment
 did), and a hook on Edit/Write alone never sees those. When the files have
 findings of `--fail-on` severity or worse (`warning` by default), the hook
 writes them to stderr and exits 2, which Claude Code shows to the agent while
-the edit is still in its context. A clean file, a file outside the project, a file that is not
+the edit is still in its context. So does a file that cannot be parsed, since no rule
+has checked it. A clean file, a file outside the project, a file that is not
 source or one the configuration does not include exits 0 silently; malformed
 input exits 1 (a notice to you, not to the agent). Outside a git repository,
 shell edits are not checked, and the run log says so.
@@ -319,7 +322,8 @@ and the agent goes on working. When it passes, the agent stops, and CI's
   changes present when the session started count as the session's; the run log
   notes them.
 * **Fast:** when no file differs from the base, or the tree is as it was at the
-  last stop the hook let through, the hook exits 0 after two git calls. The base
+  last stop the hook let through, the hook exits 0 after two git calls (a change
+  inside a submodule always runs the comparison). The base
   revision is analyzed with a cache of its own (`.shockharness-cache/base/`) and
   the working tree with the project's, so a stop costs two warm analyses: about
   6 s on this repository, 33 s on MetaList. The first stop of a new base pays
@@ -333,6 +337,10 @@ and the agent goes on working. When it passes, the agent stops, and CI's
   never runs the hook.
 * **No `SubagentStop` hook:** a subagent's work is part of the main agent's
   turn, and the main agent's stop sees the same working tree.
+
+If ShockHarness itself crashes, the edit hook exits 2 and says the edit was not checked.
+The stop hook blocks once, asking the agent to tell you nothing was checked, and then lets
+the stop through with a notice to you.
 
 `hook/runs.jsonl` records every stop (base, verdict, findings, blocks). A stop
 hook that times out lets the agent stop.

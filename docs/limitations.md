@@ -164,10 +164,16 @@ Stated so that a clean report is never read as more than it is.
   in the baseline (the digest mismatch is reported, not refused).
 * `diff` and `gate --base/--head` compare **committed trees only**. The
   working tree, the index, and untracked files are not analyzed; `--head HEAD`
-  means the last commit. Trees are exported with `git archive`, which honours
-  `export-ignore` attributes: a file excluded that way is absent from both
-  sides. Symlinks inside the exported tree are extracted only where the host
-  Python's `tarfile` data filter allows them.
+  means the last commit. Trees are exported with `git archive`, and the files its
+  `export-ignore` attributes leave out are added back. A symbolic link pointing out of
+  the repository is left out and listed in the JSON report (`not_exported.links`).
+* A **submodule** is analyzed at the commit each revision names, when this clone has it.
+  Otherwise it is left out of both revisions, with a warning and
+  `not_exported.submodules`: check submodules out in CI, or exclude them.
+* A file **moved out of the analysis** is recognized through git's rename detection. A
+  file deleted and written again elsewhere with most of its text changed looks like a
+  deletion, and so does one moved outside the analysis root. New source files that are
+  not analyzed are reported at `review`.
 * A file that failed to parse at the base revision contributes no findings
   there, so every finding in it at head is `new`. Parse failures at head follow
   `parse_errors`; at base they are only recorded.
