@@ -130,3 +130,45 @@ applied to (read it after the wait). The `async-lifecycle` skill now says so.
 The kinds and the fix selection are one reading of commit messages and diffs. The scan sees
 only the changed files, which is why every catch is confirmed on the whole tree. One project
 and one month: other projects' histories are the next corpora.
+
+## Does a fix's test fail on the code before it? (2026-12-24)
+
+The idea: a fix should come with a test that fails on the old code, and a tool can check
+that by running it there. Tried on the 70 MetaList fixes. For each one, the Python and Node
+test files the fix changed were run on the fix, then on the commit before it with the fix's
+whole `tests/` folder put in place. A test counts when it passes on the fix and fails before.
+
+**Which fixes could be tried.** 60 of 70. Nine changed browser suites only, which were not
+run, and one (734959da) changed no test.
+
+| What the failing tests showed, read by hand | Fixes |
+|---|---|
+| The bug: a wrong result, or the error the fix removes | 31 |
+| Only that the test uses something the fix added (an import, a function, a parameter) | 17 |
+| Something else: a changed request or record, a feature in the same commit, a search of the source text | 12 |
+| Nothing: every test passed on the old code | 0 |
+
+- **It found no bad fix.** Every fix that could be tried had a test that fails before it, so
+  on this project the check would have reported nothing that needed doing.
+- **"It fails on the old code" is weaker than it sounds.** In 29 of the 60 no failing test
+  shows the bug. In 17 of those the test cannot reach it: it stops at a name that does not
+  exist yet. Demanding a clear demonstration would have questioned 29 fixes, and nothing here
+  says any of their tests is bad.
+- **New tests that already pass are usual.** 82 of the 378 new tests passed on the old code
+  too. Many pin what must not change, so this is not a finding by itself.
+- **It is cheap and steady here.** Both runs together took a median of 7 seconds a fix (90%
+  under 24, the longest 55), three at a time. The 31 clear cases were run twice, with the
+  same result for every test.
+
+**Limits.** One project, whose agents already write the test with the fix; projects where
+they do not are where the check could earn its place. The three-way reading is one reader's
+judgment. The dependencies were today's, not each commit's; six tests of f368a217 fail on
+the fix too, and were left out.
+
+**The 31:** 007a2c85, 044fee0f, 13a29b45, 1e3e1589, 1ee96bc4, 20ea37d0, 39cf5396, 3cb92228,
+432348c7, 4461406e, 4affe90d, 55e75e25, 561a5790, 5a89148c, 74f66111, 880e4313, 9993e5cb,
+9fec2d5b, a39567cc, b0c5ce9b, b20935ec, b8dc72f4, ba01fd67, c36dcf39, c44b75fc, d0661548,
+e79fdd8a, eadfd243, ede74d55, f3ab6055, f90af76a. **The 17:** 04fd003b, 075a48a9, 0bbd84ce,
+1b646297, 2d036379, 607c2e21, 61e14686, 637a36a8, 74798ec2, 9f9952b6, acd11f6e, b2247c04,
+cab42af5, ccbe451b, d71a8c07, f368a217, fd5f1acc. **The 12:** 0a0fc567, 537055cd, 7593e0f3,
+77ae370a, 8993b7ea, 915a4df0, 98247ced, 9b6790bb, b54f436f, c003954b, c07a50a5, ff2d9e0b.
