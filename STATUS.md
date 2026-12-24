@@ -7765,7 +7765,7 @@ now?").
 
 An audit looked for changes that get past ShockHarness without a finding and found twelve; a
 second one found a rule that could go silent. Tom: "Fix the loopholes". All thirteen are
-closed. Not pushed or released.
+closed (300bd41), released in 0.38.0.
 
 - **Settings.** VERIFY003 compared the configuration with the strict profile, so a key set
   tighter than strict could be put back unseen, and `file_roles` and

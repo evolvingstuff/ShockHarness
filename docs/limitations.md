@@ -769,7 +769,7 @@ churn and rename following, change-impact radius,
 and `.gitignore` awareness. Unknown CLI commands are argparse
 errors (exit 2). Profiles exist but are limited to the three built-in
 ones (no user-defined or remote profiles), and the only command-line overrides
-are `--profile` and `--parse-errors`. The example workflows reference the release tag `v0.37.1`.
+are `--profile` and `--parse-errors`. The example workflows reference the release tag `v0.38.0`.
 
 ## Platform
 

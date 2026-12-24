@@ -8,8 +8,8 @@ ShockHarness repository.
 Install the analyzer once per machine (pick one):
 
 ```bash
-uv tool install 'shockharness==0.37.1'
-pipx install 'shockharness==0.37.1'
+uv tool install 'shockharness==0.38.0'
+pipx install 'shockharness==0.38.0'
 ```
 
 Then:

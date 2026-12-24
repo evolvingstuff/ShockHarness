@@ -5,12 +5,20 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-24
+
 Ways a change could get past ShockHarness without a finding, found by an audit and closed.
 
 **Upgrading from 0.37.1.** No new dependency, no new rule and no change to the defaults or the
-configuration digest. `check` reports the same findings. `diff`, `gate` and the hooks can
-report more, for changes they used to miss. The cache schema advances to 47, so the first run
-analyzes every file again.
+configuration digest. `check` reports the same findings, unless the configuration file was
+deleted. `diff`, `gate` and the hooks can report more, for changes they used to miss. The
+cache schema advances to 47, so the first run analyzes every file again.
+* **What may fail now:** a change that moves an analyzed file to where nothing is analyzed, or
+  adds a glob to `file_roles`; and, if the project has submodules, a change to a submodule's
+  commit that brings in violations. If a move is meant, a person accepts it by merging.
+* **Skills.** Two skills changed, only in their version pin (`adopt-shockharness` and
+  `pre-commit-review`), so `check` says `skills: 2 out of date`. Run
+  `shockharness skills update --agent claude` (or `codex`) and commit the result.
 
 ### Added
 - **VERIFY003 reports code that leaves the analysis:** an analyzed file moved to a path that
