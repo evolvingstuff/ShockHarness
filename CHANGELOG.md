@@ -5,9 +5,19 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-26
+
+EXC002 finds an exception that is replaced, without its cause, inside a branch.
+
 **Upgrading from 0.39.0.** No new dependency, no new rule, and no change to the defaults or the
-configuration digest. EXC002 can report code it used to miss, as errors. The cache schema
-advances to 48, so the first run analyzes every file again.
+configuration digest. The cache schema advances to 48, so the first run analyzes every file
+again.
+* **What may fail now:** EXC002 can report code it used to miss, as errors. Keep the cause
+  (`raise ... from err`, `{ cause: err }`, an inner exception), or record the existing ones in
+  a baseline.
+* **Skills.** Two skills changed, only in their version pin (`adopt-shockharness` and
+  `pre-commit-review`), so `check` says `skills: 2 out of date`. Run
+  `shockharness skills update --agent claude` (or `codex`) and commit the result.
 
 ### Changed
 - **EXC002 finds a replaced exception inside a branch.** A handler that threw a new exception
