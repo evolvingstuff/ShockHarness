@@ -1,10 +1,16 @@
 """VERIFY005: a test's stub that the code the test calls no longer reaches."""
 
+import random
+from collections.abc import Mapping
 from pathlib import Path
+
+import pytest
 
 from shockharness.analysis import CACHE_BYPASSED, AnalysisOptions
 from shockharness.api import analyze_paths
 from shockharness.config import load_config
+from shockharness.rules import stale_stubs
+from shockharness.rules.dead_code import reach_from, reached_by
 
 OPTIONS = AnalysisOptions(inline_suppressions=True, cache=CACHE_BYPASSED)
 CONFIG = '[tool.shockharness]\nprofile = "strict"\ninclude = ["app/**/*.py", "tests/**/*.py"]\n'
@@ -160,3 +166,39 @@ def test_a_stale_stub_kept_on_purpose_can_be_suppressed(tmp_path: Path) -> None:
     found = [f for f in report.findings if f.rule_id == "VERIFY005"]
     assert len(found) == 1 and found[0].suppression is not None
     assert not [f for f in report.findings if f.rule_id == "SUPP001"]
+
+
+def test_walking_backwards_finds_exactly_what_walking_forwards_does() -> None:
+    rng = random.Random(5)
+    units = [f"u{n}" for n in range(12)]
+    for _graph in range(200):
+        edges = rng.randrange(30)
+        out: dict[str, set[str]] = {unit: set() for unit in units}
+        for _edge in range(edges):
+            out[rng.choice(units)].add(rng.choice(units))  # cycles and self-calls included
+        back = reached_by(out)
+        for unit in units:
+            forwards = {start for start in units if unit in reach_from(out, start)}
+            assert reach_from(back, unit) == forwards
+
+
+def test_the_graph_is_walked_per_patch_and_not_per_test(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    walked: list[str] = []
+
+    def counted(edges: Mapping[str, set[str]], start: str) -> set[str]:
+        walked.append(start)
+        return reach_from(edges, start)
+
+    monkeypatch.setattr(stale_stubs, "reach_from", counted)
+    test = "from app import switcher\n\n\n" + "".join(
+        f"def test_{n}():\n    assert switcher.open_all(['a']) == ['a']\n\n\n" for n in range(40)
+    )
+    test += (
+        "def test_open_all(monkeypatch):\n"
+        "    monkeypatch.setattr(switcher, 'launch', lambda name: name)\n"
+        "    assert switcher.open_all(['a']) == ['a']\n"
+    )
+    assert len(stale(tmp_path, test)) == 1
+    assert len(walked) == 2  # from the test that holds the patch, and from launch

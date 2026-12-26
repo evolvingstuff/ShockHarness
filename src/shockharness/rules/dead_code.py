@@ -752,6 +752,15 @@ def reach_from(out: Mapping[str, set[str]], start: str) -> set[str]:
     return _reach(out, [start], set())
 
 
+def reached_by(out: Mapping[str, set[str]]) -> dict[str, set[str]]:
+    """The same edges the other way round: what reaches each unit in one step."""
+    back: dict[str, set[str]] = {key: set() for key in out}
+    for key, targets in out.items():
+        for target in targets:
+            back[target].add(key)
+    return back
+
+
 def run_dead_code(
     files: Sequence[DeadFile],
     graph: CallGraph,

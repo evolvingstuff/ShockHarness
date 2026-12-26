@@ -19,7 +19,7 @@ from shockharness.complexity.callgraph import CallGraph
 from shockharness.complexity.metrics import UnitMetrics
 from shockharness.findings import CONFIDENCE_APPROXIMATE, STATUS_VIOLATION, Finding
 from shockharness.ir.model import MODULE_SCOPE, ImportFact, StubFacts, StubPatch
-from shockharness.rules.dead_code import DeadFile, Project, reach_from, reachability
+from shockharness.rules.dead_code import DeadFile, Project, reach_from, reachability, reached_by
 from shockharness.rules.defaults import module_names
 from shockharness.rules.registry import VERIFY005
 from shockharness.rules.severity import section_severity
@@ -112,14 +112,31 @@ class _Resolver:
         return (path, f"{imported}.{patch.attribute}")
 
 
+def _takers(
+    tests: Mapping[str, tuple[str, ...]], fixtures: Mapping[str, list[str]]
+) -> dict[str, list[str]]:
+    """Each fixture to the tests that take it as a parameter."""
+    found: dict[str, list[str]] = {}
+    for test, parameters in tests.items():
+        for name in fixtures.keys() & set(parameters):
+            for fixture in fixtures[name]:
+                _append(found, fixture, test)
+    return found
+
+
 class _Runs:
-    """Which tests run a patch, and what each test reaches."""
+    """Which tests run a patch, and which reach what it replaces. Walked backwards, from
+    the function to its tests: a project has far more tests than patches, and walking
+    from each test took minutes on one with thousands."""
 
     def __init__(
-        self, files: Sequence[StubFile], project_at: Mapping[tuple[str, int, int], str]
+        self,
+        files: Sequence[StubFile],
+        project_at: Mapping[tuple[str, int, int], str],
+        out: Mapping[str, set[str]],
     ) -> None:
         self.tests: dict[str, tuple[str, ...]] = {}
-        self.fixtures: dict[str, list[str]] = {}
+        fixtures: dict[str, list[str]] = {}
         for f in files:
             for line, column, parameters in f.stubs.tests:
                 at = (f.dead.path, line, column)
@@ -128,21 +145,20 @@ class _Runs:
             for line, column, name in f.stubs.fixtures:
                 at = (f.dead.path, line, column)
                 if at in project_at:
-                    _append(self.fixtures, name, project_at[at])
-        self.reached: dict[str, set[str]] = {}
+                    _append(fixtures, name, project_at[at])
+        self.takers = _takers(self.tests, fixtures)
+        self.back = reached_by(out)
+        self.reaching: dict[str, frozenset[str]] = {}
 
-    def reach(self, out: Mapping[str, set[str]], test: str) -> set[str]:
-        if test not in self.reached:
-            self.reached[test] = reach_from(out, test)
-        return self.reached[test]
+    def tests_reaching(self, key: str) -> frozenset[str]:
+        """The tests that reach the unit; a test reaches itself."""
+        if key not in self.reaching:
+            self.reaching[key] = frozenset(reach_from(self.back, key) & self.tests.keys())
+        return self.reaching[key]
 
-    def runners(self, out: Mapping[str, set[str]], holder: str) -> list[str]:
-        found = [t for t in self.tests if t == holder or holder in self.reach(out, t)]
-        for test, parameters in self.tests.items():
-            fixtures = [k for p in parameters if p in self.fixtures for k in self.fixtures[p]]
-            if holder in fixtures and test not in found:
-                found.append(test)
-        return found
+    def runners(self, holder: str) -> frozenset[str]:
+        found = self.tests_reaching(holder)
+        return found.union(self.takers[holder]) if holder in self.takers else found
 
 
 def _finding(file: StubFile, patch: StubPatch, message: str, severity: str) -> Finding:
@@ -179,7 +195,6 @@ def _message(target: UnitMetrics, tests: Sequence[UnitMetrics]) -> str:
 @dataclass(frozen=True)
 class _Judge:
     project: Project
-    out: Mapping[str, set[str]]
     resolver: _Resolver
     runs: _Runs
 
@@ -192,10 +207,10 @@ class _Judge:
         if site is None or site not in self.resolver.by_name:
             return None  # not a function of the analyzed project
         targets = self.resolver.by_name[site]
-        runners = self.runs.runners(self.out, self.project.at[holder_at])
+        runners = self.runs.runners(self.project.at[holder_at])
         if len(runners) == 0:
             return None  # no test is seen to run it: nothing to judge
-        if any(t in self.runs.reach(self.out, r) for r in runners for t in targets):
+        if any(not runners.isdisjoint(self.runs.tests_reaching(t)) for t in targets):
             return None
         tests = [self.project.units[r] for r in sorted(runners)]
         return _message(self.project.units[targets[0]], tests)
@@ -205,7 +220,7 @@ def run_stale_stubs(
     files: Sequence[StubFile], graph: CallGraph, settings: Mapping[str, Any]
 ) -> dict[str, list[Finding]]:
     project, out = reachability([f.dead for f in files], graph)
-    judge = _Judge(project, out, _Resolver(files, graph, project.units), _Runs(files, project.at))
+    judge = _Judge(project, _Resolver(files, graph, project.units), _Runs(files, project.at, out))
     severity = section_severity(settings, VERIFY005.default_severity)
     found: dict[str, list[Finding]] = {}
     for f in files:

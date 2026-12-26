@@ -7820,6 +7820,19 @@ recommended the link checks. Built, not released.
 - **On MetaList** (a copy at e7a7534e with both link files, 10 properties): no finding, under
   a second. Before the last fix it reported two methods of an object literal as missing.
 - **Not done:** LINK003 on MetaList's history; the skill; a command that runs TLC.
-- **Seen in passing:** VERIFY005 walks the whole call graph once per test. It was in more
-  than half of the samples of a 4:24 `check` of MetaList (cached, a busy laptop on battery);
-  a run without it took 28 seconds. A row in `docs/ideas.md`.
+- **Seen in passing:** VERIFY005 took more than half of `check` on MetaList. Next section.
+
+## VERIFY005: walked from the stub, not from every test (2026-12-25)
+
+VERIFY005 asked, for every test, everything it reaches, to find the tests that run a stub
+and whether they reach what it replaces. It now walks the same edges backwards, from the
+function holding the stub and from the function replaced (`dead_code.reached_by`): one walk
+per function instead of one per test, keeping only the tests found.
+
+- **MetaList** (the copy at e7a7534e; 39,526 functions, 4,459 tests, 1,131 functions holding
+  stubs), old and new code on one loaded analysis: 319.8 seconds before, 1.7 after, the same
+  2 findings. For 400 sampled tests against every holder and 300 other functions (572,400
+  pairs), both directions agree. The laptop was busy, so the times are rough.
+- **ShockHarness:** no finding before or after, and 127,200 pairs agree.
+- **Tests:** two in `test_stale_stubs.py`: both directions agree on 200 random graphs, and one
+  stub among 41 tests costs two walks.

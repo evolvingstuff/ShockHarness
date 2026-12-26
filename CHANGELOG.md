@@ -15,6 +15,10 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
   `model_links` table, so the configuration digest changes; `fix-violations` gained three
   rows.
 
+### Changed
+- **VERIFY005 is much faster on projects with thousands of tests,** with the same findings.
+  On MetaList (4,459 tests) the rule went from minutes to under two seconds.
+
 ## [0.38.0] - 2026-12-24
 
 Ways a change could get past ShockHarness without a finding, found by an audit and closed.
