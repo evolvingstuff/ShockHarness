@@ -2063,6 +2063,50 @@ callee computed at run time.
 
 **Measured:** MetaList at d21c9f3f, read-only on an export, with `@disk_writes` over `app/**` and `main.py` (no file allowed) and `@network` over the browser code (only `modules/api-client.js` allowed): 120 findings. Disk: 73 in 27 files: in Python, 34 `sqlite3.connect`, 7 `tempfile`, 4 `shutil.rmtree`, 3 `os.replace`, 6 `open` / `Path.open` in a write mode, 2 `tarfile.open(..., mode="x:gz")`, 1 `os.open` with write flags and 1 `mkdir`; in the browser, 15 `sessionStorage` writes. Network: 47 `fetch` calls in 28 files. Every finding was read: each is a real write, connection or storage call. The first run had two wrong ones, `Image.open(BytesIO(...))` (PIL's first argument is the file) and `os.open(path, os.O_RDONLY)`, both unknown; modes are now read only in mode syntax and `os.O_*` flags by name, and both are gone.
 
+### LINK001-LINK003: a specification tied to its code (configured; every language)
+
+From MetaList's request for TLA+ support (2026-12-25) and two pilots of one behavior ("a
+change sent again after a lost answer applies once"; `evals/formal-models/README.md`). A
+model can pass every check while the code does something else. A link file names, for each
+property, the functions that enforce it and the tests that exercise them
+(`docs/configuration.md`, Model links has the format). The findings are about the link file
+and point into it.
+
+Judged when the run covers every file the project includes; a run on some paths, and the edit
+hook, judge nothing. Nothing is executed: no model checker, no test.
+
+* **LINK001: a link that does not hold (error, exact).** A named file, function, class or test
+  is not there; the model's `.tla` or `.cfg` cannot be read; the `.cfg` checks a property with
+  no entry, or an entry is for one it does not check; an entry lacks `rule`, `code` or
+  `tests`; the file is not valid TOML; or a configured pattern matches no file (reported in
+  the configuration file). A name in a file that is not analyzed, or does not parse, is
+  `unknown`.
+* **LINK002: a property nothing tests (warning).** `tests` is empty and no `gap` says why
+  (exact); or none of the tests reaches any of the property's code, by the edges the dead-code
+  rules follow (approximate, toward silence: one test that reaches one function is enough).
+  Not judged while a name is missing or a file does not parse.
+* **LINK003: the code changed, the model did not (review; `diff`, `gate --base` and the
+  finish-time hook).** A linked function's own text changed since the base while neither the
+  model's files nor the property's entry did. Comments and layout do not count, nor, in
+  Python, docstrings; decorators do. One finding per property, naming what changed. Also a
+  property that was linked at the base and no longer is. It is a review, not an error, since
+  as an error it could be silenced by touching the entry.
+
+What stays a person's call: whether the model describes the code, whether a test's
+assertions check the property, and whether what the model assumes is true. A test that only
+reaches the function satisfies LINK002; break the code the way the model's fault does, and
+see whether it fails.
+
+A method of a JavaScript object is named with the object, `NotesAPI.saveNote`, as code
+writes it.
+
+**Measured** on a copy of MetaList at e7a7534e with both pilots' link files (10 properties,
+50 references): no finding, and the checks take under a second
+after the analysis. The first run reported two methods of an object literal as missing, now
+fixed. A renamed function, a renamed test, and a property with its `gap` removed were each
+reported at their line. LINK003 has been tried on test projects only, not yet on MetaList's
+history.
+
 ### GODOT001-GODOT005: Godot names the project does not define (C#; warning, GODOT002 and GODOT004 review)
 
 Spec 21.1 decision 51, milestone G4 of [proposal-godot.md](proposal-godot.md). Godot

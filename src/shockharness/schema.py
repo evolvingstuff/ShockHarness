@@ -583,6 +583,16 @@ CONFIG_SCHEMA = TableField(
                     },
                     required=(),
                 ),
+                "model_links": TableField(
+                    fields={
+                        "enabled": BoolField(),
+                        "files": ListField(StrField(allow_empty=False)),
+                        "severity": EnumField(VERIFICATION_SEVERITIES),
+                        "link002_severity": EnumField(VERIFICATION_SEVERITIES),
+                        "link003_severity": EnumField(VERIFICATION_SEVERITIES),
+                    },
+                    required=(),
+                ),
                 "import_boundaries": TableField(
                     fields={
                         "enabled": BoolField(),

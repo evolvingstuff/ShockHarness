@@ -116,6 +116,14 @@ from shockharness.rules.godot_names import GodotFile, run_godot_names
 from shockharness.rules.guardrails import GUARDRAIL_RULES, run_guardrail_rules
 from shockharness.rules.import_boundaries import BoundaryFile, run_import002
 from shockharness.rules.magic_numbers import run_magic001, run_magic004, run_magic005
+from shockharness.rules.model_links import (
+    NO_LINKS,
+    LinkResult,
+    LinkSource,
+    ParsedSource,
+    link_patterns,
+    run_model_links,
+)
 from shockharness.rules.property_contracts import property_contract_findings
 from shockharness.rules.registry import (
     CATALOG_SECTIONS,
@@ -271,6 +279,9 @@ class AnalysisOutcome:
     # Every catch of each parsed file (clauses and capture managers, as EXC001 sees
     # them), for EXC005's question whether a declared boundary is used.
     catches: Mapping[str, tuple[CatchFact, ...]]
+    # LINK001 and LINK002 (about the link files, not source files), and what LINK003
+    # compares between two revisions.
+    links: LinkResult
 
 
 def file_role(relative_path: str, config: EffectiveConfig) -> FileRole:
@@ -419,13 +430,14 @@ def _units(
     """The cross-file rules (GRAPH_RULES) resolve callees through the call graph, which is
     built from the units, so they are measured for them even when complexity is disabled
     (and then not reported). One list for both: a rule in GRAPH_RULES alone went silent.
-    The dead-code rules need every file's units, test files' too (they are its roots)."""
+    The dead-code and model-link rules need every file's units, test files' too."""
     complexity = config.section(COMPLEXITY_SECTION)
     if (
         complexity["enabled"] is True
         or any(rule.rule_id in applied for rule in GRAPH_RULES)
         or config.section(registry.DEAD_CODE_SECTION)["enabled"] is True
         or config.section(registry.VERIFICATION_SECTION)["enabled"] is True
+        or len(link_patterns(config)) > 0
     ):
         return measure_units(relative_path, facts.functions, complexity)
     return ()
@@ -1514,6 +1526,39 @@ def _classes_digest(pendings: Sequence[PendingFile]) -> str:
     return text_digest(json.dumps(material, separators=(",", ":")))
 
 
+def link_result(
+    pendings: Sequence[PendingFile],
+    config: EffectiveConfig,
+    graph: CallGraph | None,
+    tree: Path,
+) -> LinkResult:
+    """LINK001 and LINK002: the configured link files, against every file the project
+    includes. A file that did not parse is still there, so (unlike ``_whole_project``) it
+    leaves only the names in it unknown."""
+    if len(link_patterns(config)) == 0:
+        return NO_LINKS
+    analyzed = {p.path for p in pendings}
+    if any(f.relative not in analyzed for f in discover(tree, [tree], config).files):
+        return NO_LINKS
+    if graph is None:
+        graph = build_call_graph(_module_inputs(pendings))
+    sources = [
+        LinkSource(
+            path=p.path,
+            language=p.language,
+            parsed=(
+                None
+                if p.failed or p.source is None or p.facts is None
+                else ParsedSource(p.source, p.facts)
+            ),
+            units=p.units,
+        )
+        for p in pendings
+    ]
+    dead_files = [file for _pending, file in _dead_files(pendings, frozenset())]
+    return run_model_links(tree, config, sources, dead_files, graph)
+
+
 # The cross-file rules that need the call graph or the module graph (built here when
 # complexity did not build it), and the phases that compute them, in report order.
 GRAPH_RULES = (
@@ -1588,6 +1633,7 @@ def complete(
         metrics={"complexity": outcome.complexity, "graph": outcome.graph},
         verification={pending.path: verification_input(pending) for pending in pendings},
         catches=_catches(pendings, config),
+        links=link_result(pendings, config, graph, tree),
     )
 
 

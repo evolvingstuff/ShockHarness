@@ -1,0 +1,54 @@
+# What ties ChangeOnce.tla to the code (the format of rules.model_links). Paths and names
+# are MetaList's, at commit e7a7534e.
+model = "ChangeOnce"
+assumptions = [
+    "Every change the page sends again touches a row of the notes database; the server records an ID only then.",
+    "Changes run one at a time, in one server process.",
+    "An ID is kept longer than any request can stay on its way (7 days).",
+    "A committed transaction survives a stop.",
+]
+
+[properties.AppliedAtMostOnce]
+rule = "A change takes effect at most once, however often it is sent."
+code = [
+    "app/api/transactions.py::transactional_route",
+    "app/services/applied_changes.py::has_been_applied",
+    "app/services/applied_changes.py::record_applied",
+    "app/static/js/modules/api-client.js::fetchChange",
+]
+tests = [
+    "tests/unit/test_applied_changes.py::test_a_change_sent_again_applies_once",
+    "scripts/browser-connection-drop-regressions.mjs::lostAnswerAppliesOnce",
+]
+faults = ["NoRecord", "RecordInItsOwnTransaction", "LookupBeforeTurn", "IdsInMemory", "NewIdEachSend"]
+gap = "No test sends a repeat while the first request still runs (LookupBeforeTurn)."
+
+[properties.DoneMeansApplied]
+rule = "A change the page takes as done is stored."
+code = [
+    "app/api/transactions.py::transactional_route",
+    "app/db/session.py::begin_request_transaction",
+]
+tests = [
+    "tests/unit/test_applied_changes.py::test_a_change_that_failed_is_not_recorded_and_applies_when_sent_again",
+]
+faults = ["AnswerBeforeCommit", "RecordSurvivesFailure"]
+
+[properties.RecordedMeansApplied]
+rule = "An ID is recorded only for a change that is stored."
+code = ["app/services/applied_changes.py::record_applied"]
+tests = [
+    "tests/unit/test_applied_changes.py::test_a_change_that_failed_is_not_recorded_and_applies_when_sent_again",
+]
+faults = ["RecordSurvivesFailure"]
+
+[properties.EveryChangeEnds]
+rule = "The page stops waiting: every change it sends ends as done or failed."
+code = ["app/static/js/modules/api-client.js::fetchChange"]
+tests = []
+gap = "No test sends a change that never gets through on any of its sends."
+faults = ["NeverGivesUp"]
+
+# An assumption the model can drop: the constant, and the property that then breaks.
+[probes.OutsideDatabase]
+breaks = "AppliedAtMostOnce"

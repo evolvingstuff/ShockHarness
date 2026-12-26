@@ -102,6 +102,7 @@ def test_report_lists_unimplemented_rules(empty_root: Path, strict_config: Effec
         "VERIFY003",
         "VERIFY004",
         "VERIFY006",
+        "LINK003",
     ]
     assert report.coverage["verification"]["status"] == "not_applicable"
     assert "DEF001" not in report.coverage["rules_not_implemented"]
@@ -186,6 +187,9 @@ IMPLEMENTED_IN_ORDER = (
     "DUP002",
     "CALL001",
     "IMPORT002",
+    "LINK001",
+    "LINK002",
+    "LINK003",
     "GODOT001",
     "GODOT002",
     "GODOT003",

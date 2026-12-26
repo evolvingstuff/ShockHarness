@@ -112,6 +112,9 @@ IMPLEMENTED = {
     "DUP002",
     "CALL001",
     "IMPORT002",
+    "LINK001",
+    "LINK002",
+    "LINK003",
     "GODOT001",
     "GODOT002",
     "GODOT003",
@@ -133,6 +136,7 @@ def test_verification_rules_need_a_base_revision_and_are_policy_integrity() -> N
         "VERIFY003",
         "VERIFY004",
         "VERIFY006",
+        "LINK003",
     ]
     for rule in registry.RULES:
         assert rule.family in registry.FAMILY_CATEGORIES, rule.rule_id
@@ -149,7 +153,7 @@ def test_verification_rules_need_a_base_revision_and_are_policy_integrity() -> N
             # VERIFY005 judges one revision (a stale stub), so a plain check runs it.
             assert registry.needs_base_revision(rule) is (rule is not registry.VERIFY005)
         else:
-            assert not registry.needs_base_revision(rule)
+            assert registry.needs_base_revision(rule) is (rule is registry.LINK003)
 
 
 def test_complexity_rules_are_warnings_with_the_complexity_section() -> None:

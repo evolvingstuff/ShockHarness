@@ -157,6 +157,9 @@ ORDERED_SETTINGS: Mapping[str, tuple[str, ...]] = {
     "rules.godot_names.godot004_severity": SEVERITIES,
     "rules.magic_strings.mode": ("fail", "review"),
     "rules.call_boundaries.severity": SEVERITIES,
+    "rules.model_links.severity": SEVERITIES,
+    "rules.model_links.link002_severity": SEVERITIES,
+    "rules.model_links.link003_severity": SEVERITIES,
     "rules.magic_numbers.severity": ("error", "review"),
     "rules.exceptions.severity": ("error", "review"),
     "rules.defaults.severity": ("error", "review"),
@@ -221,6 +224,7 @@ FILE_ROLE_LISTS = (
 CATALOGS = (
     *(f"rules.{section}.{key}" for section, key in GUARDRAIL_CATALOGS),
     "rules.stubs.markers",
+    "rules.model_links.files",
 )
 # Adding an entry loosens.
 PERMISSIONS = (

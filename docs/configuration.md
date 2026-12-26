@@ -1148,6 +1148,53 @@ VERIFY003 loosening (an entry is kept when some new entry binds at least the sam
 exempts no other file and forbids at least the same calls). `docs/rules.md` has the
 matching rules.
 
+## Model links (LINK001-LINK003)
+
+For a project with a written specification of some behavior, such as a TLA+ model: a link
+file says which functions enforce each property and which tests exercise them, and the
+rules keep it true. No link file is listed by default, so the rules report nothing until a
+project lists its own.
+
+```toml
+[tool.shockharness.rules.model_links]
+enabled = true
+files = ["models/*.links.toml"]   # globs from the root
+severity = "error"                # LINK001: a link that does not hold
+link002_severity = "warning"      # LINK002: a property nothing tests
+link003_severity = "review"       # LINK003: the code changed, the model did not
+```
+
+A link file is TOML, read as data and never executed:
+
+```toml
+# models/Retry.links.toml
+model = "Retry"          # Retry.tla and Retry.cfg, beside this file
+
+[properties.Once]        # a name the .cfg lists under INVARIANT or PROPERTY
+rule = "A change sent again applies once."
+code = ["app/changes.py::Store.apply", "app/static/js/api.js::send"]
+tests = [
+    "tests/test_changes.py::test_a_repeat_changes_nothing",
+    "tests/api.test.mjs::a lost answer is sent again",
+]
+gap = "Power loss is not tested."
+```
+
+* `rule` (what must hold, in words), `code` (at least one) and `tests` are required.
+  `tests` may be empty when `gap` says what is not tested and why.
+* A reference is `path::name` from the project's root: a function, method or class by its
+  qualified name or its last part, or a method of a JavaScript object by the object's
+  (`NotesAPI.saveNote`). In `tests` it can also be a JavaScript test's title,
+  with or without its suites' (`page > sends once`). A `path` alone names the whole file.
+* `model` with another suffix (`model = "protocol.md"`) names a specification of another
+  kind: only that the file is there is checked.
+* Other keys (`assumptions`, `faults`) are the project's own. Write down what the model
+  assumes: nothing here checks it.
+
+ShockHarness does not run the model checker. Removing a pattern from `files`, lowering a
+severity or turning the section off is a VERIFY003 loosening. The matching rules are in
+`docs/rules.md`.
+
 ## Property contracts (PROP001, PROP003, PROP005, PROP006, PROP007)
 
 Opt-in (`docs/shockharness_property_contracts_spec.md`, milestones P1a, P1b and P2,

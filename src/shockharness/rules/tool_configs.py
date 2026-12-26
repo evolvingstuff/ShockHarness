@@ -251,7 +251,7 @@ def _coverage(builder: _Builder, run: Mapping[str, Any], report: Mapping[str, An
         builder.number(FAIL_UNDER, report["fail_under"])
 
 
-def _parsed_toml(name: str, text: str) -> tuple[dict[str, Any] | None, str | None]:
+def parsed_toml(name: str, text: str) -> tuple[dict[str, Any] | None, str | None]:
     """(the document, the error): one is set."""
     # Boundary (declared in .shockharness.toml): a tool's configuration file is external input.
     try:
@@ -262,7 +262,7 @@ def _parsed_toml(name: str, text: str) -> tuple[dict[str, Any] | None, str | Non
 
 
 def _toml(name: str, text: str) -> tuple[ToolSettings | None, str | None]:
-    document, error = _parsed_toml(name, text)
+    document, error = parsed_toml(name, text)
     if document is None:
         return None, error
     builder = _Builder()
@@ -392,7 +392,7 @@ def _rust(name: str, text: str) -> tuple[ToolSettings | None, str | None]:
     if rust_settings.is_crate_root(name):
         builder.rust_levels.update(rust_settings.crate_levels(text))
         return builder.build(), None
-    document, error = _parsed_toml(name, text)
+    document, error = parsed_toml(name, text)
     if document is None:
         return None, error
     _rust_document(builder, name, document)

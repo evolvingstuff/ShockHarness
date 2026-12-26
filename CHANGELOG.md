@@ -5,6 +5,16 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
 
 ## [Unreleased]
 
+### Added
+- **LINK001-LINK003: a specification tied to the code that enforces it.** For projects that
+  model a behavior, in TLA+ for example. A link file names each property's functions and
+  tests. LINK001 (error) reports a link that does not hold, LINK002 (warning) a property
+  nothing tests, and LINK003 (review, against a base revision) linked code that changed
+  while its model did not. They report nothing until a project lists its link files in
+  `rules.model_links.files`, and never run a model checker. The bundled defaults gained the
+  `model_links` table, so the configuration digest changes; `fix-violations` gained three
+  rows.
+
 ## [0.38.0] - 2026-12-24
 
 Ways a change could get past ShockHarness without a finding, found by an audit and closed.

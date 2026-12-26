@@ -255,6 +255,7 @@ def test_plain_check_reports_verification_as_not_applicable(
         "VERIFY003",
         "VERIFY004",
         "VERIFY006",
+        "LINK003",
     ]
     _code, out, _ = run(["check", str(empty_root), "--root", str(empty_root)], capsys)
     assert "rules needing a base revision (not analyzed in this run" in out

@@ -136,6 +136,15 @@ SITES: dict[tuple[str, str], tuple[frozenset[str], str]] = {
         "IMPORT002 is exact on the resolved import edges and the configured globs and names: "
         "violation; an import that does not resolve to an analyzed file is not judged",
     ),
+    ("rules/model_links.py", "_finding"): (
+        frozenset({FINDING_CONSTRUCTOR, "STATUS_UNKNOWN", "CONFIDENCE_UNRESOLVED"}),
+        "LINK001-LINK003: violation when the name, model or test is established to be there "
+        "or not; unknown exactly when the confidence passed in is unresolved",
+    ),
+    ("rules/model_links.py", "_Judge._not_known"): (
+        frozenset({"CONFIDENCE_UNRESOLVED"}),
+        "LINK001: a name in a file that is not analyzed, or did not parse -> unknown",
+    ),
     ("rules/godot_names.py", "_finding"): (
         frozenset({FINDING_CONSTRUCTOR}),
         "GODOT001-GODOT005 judge only a whole-project run that read every project and scene "

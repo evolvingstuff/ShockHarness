@@ -134,6 +134,8 @@ def analyze_tree(
         *unused_boundary_findings(outcome.catches, root, tree_config),
         # PROP005: a verify-level catalog whose registration module misses predicates.
         *predicate_findings(root, tree_config),
+        # LINK001, LINK002: link files that do not hold, properties nothing tests.
+        *outcome.links.findings,
     )
     classifier = role_classifier(config.values[FILE_ROLES_KEY])
     extra_roles = {f.path: classifier.classify(f.path).role for f in extra}

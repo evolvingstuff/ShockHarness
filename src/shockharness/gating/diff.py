@@ -32,7 +32,7 @@ from shockharness.cache.store import (
 )
 from shockharness.complexity.regressions import abstraction_displacement, complexity_regressions
 from shockharness.config import EffectiveConfig, protected_gate
-from shockharness.constants import REPORT_SCHEMA_VERSION
+from shockharness.constants import COMMIT_SHORT_HEX, REPORT_SCHEMA_VERSION
 from shockharness.discovery import discover
 from shockharness.errors import UsageError
 from shockharness.findings import Finding
@@ -57,6 +57,7 @@ from shockharness.report import (
     rebuild_with_findings,
 )
 from shockharness.roles import FILE_ROLES_KEY, role_classifier
+from shockharness.rules.model_links import LinkRecord, changed_links
 from shockharness.rules.policy_integrity import (
     PolicySnapshot,
     compare_policy,
@@ -96,6 +97,7 @@ class Revision:
     # between base and head, never serialized.
     verification: Mapping[str, FileVerification]
     policy: PolicySnapshot
+    links: tuple[LinkRecord, ...]  # the linked properties, for LINK003; never serialized
     export: Export  # what the revision has and the analysis did not get
 
     def to_json_dict(self) -> dict[str, Any]:
@@ -262,6 +264,7 @@ def analyze_revision(
         report=report,
         verification=outcome.verification,
         policy=policy,
+        links=outcome.links.records,
         export=export,
     )
 
@@ -329,6 +332,7 @@ def analyze_working_tree(
         report=report,
         verification=outcome.verification,
         policy=policy,
+        links=outcome.links.records,
         export=NOTHING_LEFT_OUT,
     )
 
@@ -405,12 +409,13 @@ def _verify(
     policy = compare_policy(base.policy, head.policy, changes.files, settings, base.commit)
     attempts = policy_attempt_findings(config, root, settings)
     policy_findings = fingerprinted([*policy.findings, *attempts])
+    links = changed_links(base.links, head.links, config, base.commit[:COMMIT_SHORT_HEX])
     rules = set(verification.coverage["rules"])
     if settings["enabled"] is True:
         rules.add(VERIFY003.rule_id)
     return VerificationResult(
         findings=tuple(
-            sorted([*verification.findings, *policy_findings], key=lambda f: f.sort_key())
+            sorted([*verification.findings, *policy_findings, *links], key=lambda f: f.sort_key())
         ),
         applied=verification.applied,
         coverage={

@@ -2363,6 +2363,7 @@ is EXC001.
 | 12 | `complexity/callgraph.py` (11 functions; `_through_self`, `_through_definition`, `_through_local` and `_through_value` added by receivers R1), `complexity/coupling.py` (4) | unresolved call and module edges | unresolved | no finding: metrics only; CPLX005 counts resolved targets and names the unresolved count |
 | 13 | `rules/exceptions.py` `_finding` (EXC002, EXC003), `rules/defaults.py` `_finding` (other DEF kinds, DEF005), `rules/magic_numbers.py`, `rules/complexity.py`, `suppressions.py` (SUPP001, SUPP002) | everything else, including approximate EXC003 (unattributable statement), DEF003/DEF004 (non-constant fallback) and DEF005 (static trace): the approximation is about intent, not about whether the shape is present | exact/approximate | violation |
 | 14 | `contracts/report.py` `Reporter.check` (property contracts P1a and P1b, opt-in; `rules/property_contracts.py` until P1b) | PROP001 whose value's property set is not exact: unresolved callee, method on a value, await, generator, `.join` build, `*args`/`**kwargs`, a keyword argument to a library sink | exact | **unknown** (gates only with `rules.property_contracts.fail_on_unknown`); an exact set lacking the property is a violation |
+| 15 | `rules/model_links.py` `_Judge._not_known`, `_finding` (LINK001) | a linked name in a file that is not analyzed or did not parse | unresolved | **unknown** |
 
 Not turned into unknown findings (they would add findings, which H1 must not
 do; recorded in `docs/limitations.md`): a capture manager with one readable
@@ -7802,3 +7803,23 @@ On Tom's go-ahead ("Push it"; "and obviously we need to update the PyPI version"
 - **Published:** run 51628530855 passed; PyPI lists 0.38.0 with a wheel and an sdist, and
   `uvx --from shockharness==0.38.0 shockharness version` prints it. GitHub's macOS jobs for
   the commit had not started by then.
+
+## Model links: LINK001-LINK003 (2026-12-25)
+
+MetaList asked for TLA+ support. On Tom's "Yes, pilot first", two models of one behavior were
+written, one here and one by MetaList (`evals/formal-models/README.md`); MetaList then
+recommended the link checks. Built, not released.
+
+- **What they do:** a link file names each modeled property's functions and tests. LINK001
+  (error) reports a link that does not hold, LINK002 (warning) a property nothing tests,
+  LINK003 (review, against a base) linked code that changed while its model did not.
+  Nothing until a project sets `rules.model_links.files`; no model checker is run.
+- **Code:** `rules/link_files.py` reads, `rules/model_links.py` judges, `analysis.link_result`
+  runs it over the whole project, `gating/diff.py` compares revisions. Spec decision 62.
+- **Tests:** `tests/unit/test_model_links.py` (42).
+- **On MetaList** (a copy at e7a7534e with both link files, 10 properties): no finding, under
+  a second. Before the last fix it reported two methods of an object literal as missing.
+- **Not done:** LINK003 on MetaList's history; the skill; a command that runs TLC.
+- **Seen in passing:** VERIFY005 walks the whole call graph once per test. It was in more
+  than half of the samples of a 4:24 `check` of MetaList (cached, a busy laptop on battery);
+  a run without it took 28 seconds. A row in `docs/ideas.md`.

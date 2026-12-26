@@ -1161,6 +1161,18 @@ javascript_network = [
   "undici",
 ]
 
+[tool.shockharness.rules.model_links]        # LINK001-LINK003
+# Link files: which functions enforce each property of a specification (a TLA+ model), and
+# which tests exercise them. None by default, so the rules report nothing until a project
+# lists its own, as globs from the root. The format is in docs/configuration.md. Nothing
+# here runs a model checker. Removing a pattern is a loosening.
+#   files = ["models/*.links.toml"]
+enabled = true
+files = []
+severity = "error"             # LINK001: a link that does not hold
+link002_severity = "warning"   # LINK002: a property nothing tests
+link003_severity = "review"    # LINK003: the code changed, the model did not
+
 [tool.shockharness.rules.import_boundaries]  # IMPORT002: Python and JavaScript
 # Modules some files must never import, declared per project; none by default, so the rule
 # reports nothing until a project adds an entry. Removing an entry, narrowing its globs,

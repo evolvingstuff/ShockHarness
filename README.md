@@ -100,6 +100,9 @@ Implemented rules:
 | `DEAD002` | opt-in: a production function only tests call or name (dead in production, kept alive by its tests) | review |
 | `DUP001` | opt-in: the same function body written out in two or more files | review |
 | `DUP002` | opt-in: copies of one helper that have drifted apart, with the first line where they differ | review |
+| `LINK001` | configured: a link file ties a specification's property (a TLA+ model's) to a function or test that is not there | error |
+| `LINK002` | configured: a linked property that no named test reaches, with no reason given | warning |
+| `LINK003` | configured, since a base revision: a linked function changed and its model did not | review |
 | `IMPORT002` | configured: an import a declared boundary forbids (startup must not import the backup service), or a name it does not allow | error |
 | `DOM003` | a selection or caret saved as text positions (`range.toString().length`) and found again by walking text nodes only, which loses points next to images | review |
 | `DOM001` | a delegated handler that tests `event.target instanceof HTMLElement` before `.closest(...)`, dropping clicks on SVG icons | warning |

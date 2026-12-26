@@ -3640,6 +3640,135 @@ CALL001 = RuleSpec(
     compliant_example="storage.writer.save_note(note)  # the one module that writes",
 )
 
+# --- Model links (after MetaList's TLA+ pilot, 2026-12-25) ---------------------------------
+# Configured: nothing until a project lists its link files. The findings are about those
+# files, so no source file "applies" the rules; judged on whole-project runs.
+
+MODEL_LINKS_SECTION = "rules.model_links"
+MODEL_LINKS_FAMILY = "model_links"
+
+LINK001 = RuleSpec(
+    rule_id="LINK001",
+    version="1",
+    name="link from a specification that does not hold",
+    family=MODEL_LINKS_FAMILY,
+    config_section=MODEL_LINKS_SECTION,
+    default_severity=SEVERITY_ERROR,
+    implemented=True,
+    languages=ALL_LANGUAGES,
+    summary=(
+        "A link file (rules.model_links.files) names a function, test, file or model that is "
+        "not there, or its entries are not the properties the model checks."
+    ),
+    rationale=(
+        "A TLA+ model can pass every check while the code does something else: nothing in "
+        "the model says where the code is. A link file does, and it is worth only as much "
+        "as it is true. Renaming the function that enforces a property, or adding a "
+        "property nobody ties to code, leaves the model proving something about nothing."
+    ),
+    guarantees=(
+        "Judged when the run analyzed every included file. Each `path::name` in `code` must "
+        "be a function, method or class of that file, by its qualified name or its last "
+        "part; in `tests` also a JavaScript test by its title; a `path` alone must be a "
+        "file. The model's .tla and .cfg must be readable, and every INVARIANT and PROPERTY "
+        "of the .cfg must have an entry and every entry be one of them. An entry must have "
+        "`rule`, a non-empty `code` and `tests`. A configured pattern must match a file. A "
+        "name in a file that is not analyzed, or did not parse, is an unknown finding."
+    ),
+    limitations=(
+        "Names only: whether the function enforces the property, and whether the model "
+        "describes the code, is for a person to judge. Nothing runs the model checker. A "
+        "module-level constant is not a name a link can use; name the function that reads "
+        "it, or the file."
+    ),
+    remediation=(
+        "Point the entry at the code that enforces the property now. If nothing does any "
+        "more, that is the finding: restore the guarantee, or change the model and say so."
+    ),
+    noncompliant_example=(
+        "# models/Retry.links.toml, after apply_once was renamed\n[properties.Once]\n"
+        'code = ["app/changes.py::apply_once"]'
+    ),
+    compliant_example='[properties.Once]\ncode = ["app/changes.py::apply_change"]',
+)
+
+LINK002 = RuleSpec(
+    rule_id="LINK002",
+    version="1",
+    name="modeled property nothing tests",
+    family=MODEL_LINKS_FAMILY,
+    config_section=MODEL_LINKS_SECTION,
+    default_severity=SEVERITY_WARNING,
+    implemented=True,
+    languages=ALL_LANGUAGES,
+    summary=(
+        "A linked property names no test and gives no `gap`, or none of the tests it names "
+        "reaches any of the code it names."
+    ),
+    rationale=(
+        "The model checks the design; only a test checks the code. A property with no test "
+        "of the implementation is an assumption, and should be written down as one."
+    ),
+    guarantees=(
+        "An empty `tests` without a `gap` is exact. Reach follows the dead-code rules' "
+        "edges (calls, same-name fallbacks, references, nesting) from each named test, and "
+        "one test that reaches one of the property's functions is enough: approximate, "
+        "toward silence. Judged only when every name of the entry resolves, on "
+        "whole-project runs."
+    ),
+    limitations=(
+        "Reaching a function is not checking the property: read the assertions, or break "
+        "the code the way the model's fault does and see the test fail. A test that drives "
+        "the program from outside (a browser, a subprocess) reaches nothing here; name a "
+        "test that calls the code beside it. C# and Rust calls are not followed."
+    ),
+    remediation=(
+        "Write a test that runs the property's code and fails when the property is broken, "
+        "and name it; or say in `gap` what is not tested and what would verify it."
+    ),
+    noncompliant_example='[properties.Once]\ncode = ["app/changes.py::apply_change"]\ntests = []',
+    compliant_example=(
+        '[properties.Once]\ncode = ["app/changes.py::apply_change"]\n'
+        'tests = ["tests/test_changes.py::test_a_repeat_applies_once"]'
+    ),
+)
+
+LINK003 = RuleSpec(
+    rule_id="LINK003",
+    version="1",
+    name="linked code changed, its model did not",
+    family=MODEL_LINKS_FAMILY,
+    config_section=MODEL_LINKS_SECTION,
+    default_severity=SEVERITY_REVIEW,
+    implemented=True,
+    languages=ALL_LANGUAGES,
+    summary=(
+        "Since the base revision, a function that enforces a modeled property changed while "
+        "the model and the property's entry did not, or a linked property is gone."
+    ),
+    rationale=(
+        "An agent that changes a protocol's code may not know a model of it exists. The "
+        "model then goes on passing, about code that is no longer there."
+    ),
+    guarantees=(
+        "Revision comparison only (diff, gate --base, the finish-time hook). A function's "
+        "own text is compared, with comments and layout dropped (Python: its syntax tree, "
+        "decorators in, docstrings out). A change to the model's files or to the property's "
+        "entry answers it. One finding per property."
+    ),
+    limitations=(
+        "Not seen: a change in a function the named one calls. Whether the model still "
+        "holds is a person's judgment, so the finding is a review by default; as an error "
+        "it could be silenced by touching the entry."
+    ),
+    remediation=(
+        "Read the property against the new code. If the model no longer describes it, change "
+        "the model and check it again; if it does, say so where the change is reviewed."
+    ),
+    noncompliant_example="# apply_change now records after the commit; Retry.tla as before",
+    compliant_example="# the same change, with Retry.tla's Commit split in two, checked again",
+)
+
 IMPORT002 = RuleSpec(
     rule_id="IMPORT002",
     version="1",
@@ -4037,6 +4166,9 @@ RULES: tuple[RuleSpec, ...] = (
     DUP002,
     CALL001,
     IMPORT002,
+    LINK001,
+    LINK002,
+    LINK003,
     GODOT001,
     GODOT002,
     GODOT003,
@@ -4104,6 +4236,7 @@ FAMILY_CATEGORIES: dict[str, str] = {
     DUPLICATES_FAMILY: CATEGORY_STRUCTURAL,
     IMPORT_BOUNDARIES_FAMILY: CATEGORY_STRUCTURAL,
     CALL_BOUNDARIES_FAMILY: CATEGORY_STRUCTURAL,
+    MODEL_LINKS_FAMILY: CATEGORY_CONTRACT,
     GODOT_NAMES_FAMILY: CATEGORY_CONTRACT,
 }
 
@@ -4115,7 +4248,7 @@ def category_of(rule_id: str) -> str:
 def needs_base_revision(rule: RuleSpec) -> bool:
     """Rules that compare a head revision with a base revision (diff / gate --base).
     VERIFY005 judges one revision, and a stub kept on purpose may be suppressed inline."""
-    return rule.family == VERIFICATION_FAMILY and rule is not VERIFY005
+    return rule is LINK003 or (rule.family == VERIFICATION_FAMILY and rule is not VERIFY005)
 
 
 def base_revision_rules() -> tuple[RuleSpec, ...]:

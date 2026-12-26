@@ -722,6 +722,20 @@ Stated so that a clean report is never read as more than it is.
   pseudo selectors, and helpers reached through anything but a plain call are not
   seen; whether a modal can open while the handler's mode is active is not known.
 
+## LINK001-LINK003
+
+* They check names, not meaning: that a linked function exists, not that it enforces the
+  property. Nothing runs TLC or compares the model with the code's behavior.
+* A module-level constant is not a name a link can use. Name the function that reads it, or
+  the file.
+* LINK002 sees calls, not a browser or another process: a test that drives the program from
+  outside reaches nothing. Name one that calls the code beside it. C# and Rust calls are
+  not followed, so there a named test is enough.
+* LINK003 compares the linked functions' own text. A change in a function they call is not
+  seen; link it too if the property depends on it.
+* A `.cfg` is read for its `INVARIANT` and `PROPERTY` sections only. That it sets the
+  constants the model needs is TLC's to say.
+
 ## MAGIC002
 
 * Equal strings are grouped by value only: two copies that mean different

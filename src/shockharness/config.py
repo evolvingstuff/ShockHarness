@@ -580,6 +580,7 @@ GUARDRAIL_RULES = {
     "dom": "DOM001",
     "magic_strings": "MAGIC002",
     "call_boundaries": "CALL001",
+    "model_links": "LINK001",
     "godot_names": "GODOT001, GODOT003, GODOT005",
 }
 REVIEW = "review"
@@ -750,10 +751,14 @@ def _suppression_ban_issues(section: Mapping[str, Any]) -> list[ConfigIssue]:
 
 
 def _guardrail_entry_issues(rules: Mapping[str, Any]) -> list[ConfigIssue]:
-    """ROLE001's support globs, IMPORT001's script globs, H6's sink entries and IMPORT002's
-    boundaries."""
+    """ROLE001's support globs, IMPORT001's script globs, the link files' globs, H6's sink
+    entries and IMPORT002's boundaries."""
     issues: list[ConfigIssue] = []
-    for section, key in (("role_integrity", "support_files"), ("import_effects", "script_files")):
+    for section, key in (
+        ("role_integrity", "support_files"),
+        ("import_effects", "script_files"),
+        ("model_links", "files"),
+    ):
         for index, pattern in enumerate(rules[section][key]):
             problem = validate_glob(pattern)
             if problem is not None:
