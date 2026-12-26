@@ -5,15 +5,31 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-25
+
+A written specification, such as a TLA+ model, tied to the code that enforces it; and a much
+faster `check` on projects with thousands of tests.
+
+**Upgrading from 0.38.0.** No new dependency, and nothing new to fix: the three new rules
+report nothing until a project lists its link files.
+* **To use the link checks:** set `files = ["models/*.links.toml"]` under
+  `[tool.shockharness.rules.model_links]`. `docs/configuration.md` (Model links) has the
+  format.
+* **Baselines and cache.** The bundled defaults gained the `model_links` table, so the
+  configuration digest changes: a baseline recorded under 0.38.0 still applies, with the
+  "created under a different configuration" note until it is recreated, and the first run
+  analyzes every file again.
+* **Skills.** Three skills changed (`fix-violations` gained three rows; the version pin in
+  `adopt-shockharness` and `pre-commit-review`), so `check` says `skills: 3 out of date`. Run
+  `shockharness skills update --agent claude` (or `codex`) and commit the result.
+
 ### Added
 - **LINK001-LINK003: a specification tied to the code that enforces it.** For projects that
   model a behavior, in TLA+ for example. A link file names each property's functions and
   tests. LINK001 (error) reports a link that does not hold, LINK002 (warning) a property
   nothing tests, and LINK003 (review, against a base revision) linked code that changed
   while its model did not. They report nothing until a project lists its link files in
-  `rules.model_links.files`, and never run a model checker. The bundled defaults gained the
-  `model_links` table, so the configuration digest changes; `fix-violations` gained three
-  rows.
+  `rules.model_links.files`, and never run a model checker.
 
 ### Changed
 - **VERIFY005 is much faster on projects with thousands of tests,** with the same findings.

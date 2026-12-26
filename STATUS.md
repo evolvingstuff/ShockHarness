@@ -7808,7 +7808,7 @@ On Tom's go-ahead ("Push it"; "and obviously we need to update the PyPI version"
 
 MetaList asked for TLA+ support. On Tom's "Yes, pilot first", two models of one behavior were
 written, one here and one by MetaList (`evals/formal-models/README.md`); MetaList then
-recommended the link checks. Built, not released.
+recommended the link checks. Built (08fbeed), released in 0.39.0.
 
 - **What they do:** a link file names each modeled property's functions and tests. LINK001
   (error) reports a link that does not hold, LINK002 (warning) a property nothing tests,
