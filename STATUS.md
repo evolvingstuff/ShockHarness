@@ -7836,3 +7836,14 @@ per function instead of one per test, keeping only the tests found.
 - **ShockHarness:** no finding before or after, and 127,200 pairs agree.
 - **Tests:** two in `test_stale_stubs.py`: both directions agree on 200 random graphs, and one
   stub among 41 tests costs two walks.
+
+## Release 0.39.0 (2026-12-25)
+
+On Tom's go-ahead ("okay, please commit and push the new version").
+
+- **Before tagging 968492d,** the steps of `macos.yml` on this Mac with Python 3.11 and 3.14
+  (2031 tests and the serial one), the gate, the build and the consumer check (14 steps)
+  passed. Linux and Windows had passed on 1a52809, the commit with the changes.
+- **Published:** run 51908522652 passed; PyPI lists 0.39.0 with a wheel and an sdist, and
+  `uvx --from shockharness==0.39.0 shockharness version` prints it. GitHub's macOS jobs for
+  the commit had not started when the tag was pushed.
