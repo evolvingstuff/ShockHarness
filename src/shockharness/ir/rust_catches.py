@@ -278,6 +278,7 @@ class _Collector:
                 narrowed_from=None,
                 guard_call=None,
                 guard_body=None,
+                lost_causes=(),
             )
         )
 
@@ -381,6 +382,7 @@ class _Collector:
                 narrowed_from=None,
                 guard_call=None,
                 guard_body=None,
+                lost_causes=(),
             )
         )
 

@@ -48,6 +48,7 @@ from shockharness.ir.model import (
     CatchFact,
     ExceptionIdentity,
     HandlerBody,
+    LostCause,
     ManagerCall,
     ManagerFact,
     NameBinding,
@@ -411,6 +412,35 @@ def _classify_raise(stmt: ast.Raise, bound_name: str | None, source: SourceText)
     return HandlerBody(BODY_RAISE_OTHER, f"{described} (cause is not the caught exception)")
 
 
+def _builds_exception(raised: ast.expr) -> bool:
+    """``X(...)``, ``X`` or ``m.X``: a class by its capital, not a variable or a helper that
+    may already carry the cause."""
+    named = dotted_name(raised.func if isinstance(raised, ast.Call) else raised)
+    if named is None:
+        return False
+    _module, _dot, last = named.rpartition(".")
+    return last.lstrip("_")[:1].isupper()
+
+
+def lost_causes(
+    statements: list[ast.stmt], bound_name: str | None, source: SourceText
+) -> tuple[LostCause, ...]:
+    """Every ``raise X(...)`` of this handler, at any depth, that drops the caught exception.
+    A nested function runs later and a nested ``try`` may catch: neither is entered."""
+    found: list[LostCause] = []
+    stack: list[ast.AST] = list(reversed(statements))
+    while len(stack) > 0:
+        node = stack.pop()
+        if isinstance(node, (*SCOPE_NODES, ast.Try, ast.TryStar)):
+            continue
+        if isinstance(node, ast.Raise) and node.exc is not None and _builds_exception(node.exc):
+            body = _classify_raise(node, bound_name, source)
+            if body.classification == BODY_RAISE_OTHER:
+                found.append(LostCause(node_span(source, node), body.detail))
+        stack.extend(reversed(list(ast.iter_child_nodes(node))))
+    return tuple(found)
+
+
 def _statement_value(stmt: ast.stmt) -> ast.expr | None:
     if isinstance(stmt, ast.Expr | ast.Return | ast.Assign | ast.AugAssign):
         return stmt.value
@@ -506,6 +536,7 @@ def _catch_fact(
         narrowed_from=narrowed_from,
         guard_call=callee,
         guard_body=guard_body,
+        lost_causes=lost_causes(body_statements, handler.name, source),
     )
 
 

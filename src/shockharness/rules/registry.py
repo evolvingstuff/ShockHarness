@@ -195,7 +195,7 @@ EXC001 = RuleSpec(
 
 EXC002 = RuleSpec(
     rule_id="EXC002",
-    version="1",
+    version="2",
     name="suppressed or converted exception",
     family="exceptions",
     config_section="rules.exceptions",
@@ -221,15 +221,22 @@ EXC002 = RuleSpec(
         "container built only of constants (optionally after logging); a body whose only "
         "non-logging statement raises or throws something other than the caught exception "
         "without preserving it as the cause (raise X, raise X from None, throw new X()). "
-        "Bare raise, raise err, raise X from err, throw err and throw new X(..., {cause: err}) "
+        "Python, JavaScript, TypeScript and C#: also, on its own line, each such raise or throw "
+        "of a new exception inside a branch, a loop or beside other statements of the handler. "
+        "Bare raise, raise err, raise X from err, throw err, throw new X(..., {cause: err}) and "
+        "a project's own error class given the caught exception, throw new X(text, err), "
         "are not flagged. Applies to approved and unapproved catches alike, except that an "
         "approved with contextlib.suppress(T) is not reported: the construct names its discard "
         "and has no handler, so the boundary approved the discard itself; a configured "
         "capture manager keeps the exception for inspection and is 'other'."
     ),
     limitations=(
-        "A handler with several non-logging statements, or one that returns a variable or a "
-        "call result, is 'other' and not flagged by this rule (EXC001 still applies). Whether "
+        "A handler with several non-logging statements is read for replaced exceptions only: "
+        "a fallback value returned in one of its branches is not flagged, nor is a returned "
+        "variable or call result (EXC001 still applies). Not read: a raise inside a nested "
+        "function or a nested try; a thrown variable (const e = new X(); throw e) or helper "
+        "result (throw wrap(err)) beside other statements; branches of a Rust handler; and "
+        "what a JavaScript error class does with the exception it is given. Whether "
         "a returned variable is a fabricated default is not decided here; DEF005 will cross-"
         "reference catches with defaults. A guarded JavaScript handler is classified by the "
         "statements after the instanceof guard."

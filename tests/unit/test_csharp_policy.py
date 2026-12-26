@@ -80,6 +80,22 @@ def test_catch_facts_name_types_narrow_by_filter_and_classify_bodies() -> None:
     assert facts.catches[1].bound_name == "e"
 
 
+def test_exc002_reads_a_throw_inside_a_branch(strict_config: EffectiveConfig) -> None:
+    text = (
+        "class C { void M() { try { F(); } catch (IOException e) {\n"
+        "  if (a) throw new LoadError(path);\n"
+        "  if (b) throw new LoadError(path, e);\n"
+        "  if (c) throw e;\n"
+        "  Action later = () => { throw new LoadError(path); };\n"
+        "  throw;\n"
+        "} } }\n"
+    )
+    assert [row for row in rows(run(strict_config, text), "EXC") if row[0] == "EXC002"] == [
+        ("EXC002", 2),
+        ("EXC002", 4),
+    ]
+
+
 def test_broad_types_are_broad() -> None:
     text = (
         "class C { void M() { try { F(); } catch (Exception) { throw; }"

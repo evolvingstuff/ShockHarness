@@ -328,9 +328,12 @@ not:
 | `raise_other` | `raise X`, `raise X from None`, `raise X from something_else` | `throw new X()` without `{ cause: err }`, `throw other` |
 
 Not flagged: bare `raise`, `raise err`, `raise X from err`, `throw err`,
-`throw new X(msg, { cause: err })`, and any handler with several non-logging
-statements or a non-literal return (`return default`, `return compute()`),
-which is reported as `other` and left to EXC001. A handler that consists only
+`throw new X(msg, { cause: err })`, a project's own JavaScript error class given
+the caught error (`throw new X(msg, err)`; the built-in `Error` classes ignore
+it there and are flagged), and a non-literal return (`return default`,
+`return compute()`), which is `other` and left to EXC001. A handler with several
+non-logging statements is `other` too, except for the errors it replaces (next
+paragraph). A handler that consists only
 of a transparent guard call (`catch (error) { rethrowUnexpectedError(error); }`)
 swallows the expected errors; since 0.3.0 its message ends with the three
 things that satisfy the policy: handle the expected error after the guard, log
@@ -340,6 +343,27 @@ JavaScript `instanceof` guard, a Python `isinstance` guard, or a configured
 transparent guard call) the statements after the guard are classified, and the
 message names the guard; a fallback returned after a transparent guard call is
 reported here rather than by DEF005, which reads the whole body.
+
+**Replaced in a branch (version 2; Python, JavaScript, TypeScript, C#).** Every
+raise or throw of a new exception in the handler is judged by the `raise_other`
+row, wherever it sits: inside an `if`, a loop or a `switch`, or beside other
+statements. Each is reported on its own line:
+
+```js
+} catch (error) {
+  if (options.signal.aborted) throw error;
+  if (error instanceof TypeError) {
+    throw new AiApiError('Could not reach the AI service');         // EXC002
+    // throw new AiUnreachableError('Could not reach it', error);   // passes
+  }
+  throw error;
+}
+```
+
+Left out, because the cause may be kept where the rule does not look: a thrown
+variable or a helper's result (`throw wrapped`, `raise wrap(exc)`), and anything
+inside a nested function or a nested `try` (whose own handlers are judged as
+handlers).
 
 **Shared handler with DEF005.** While DEF005 is active (the default), the
 `return_fallback` classification is reported once, as DEF005, with the EXC002

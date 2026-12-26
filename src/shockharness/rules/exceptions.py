@@ -70,6 +70,7 @@ from shockharness.ir.model import (
     CatchFact,
     ExceptionIdentity,
     HandlerBody,
+    LostCause,
     ManagerCall,
     ManagerFact,
     ModuleFacts,
@@ -483,6 +484,7 @@ def _manager_catch(
         narrowed_from=None,
         guard_call=None,
         guard_body=None,
+        lost_causes=(),
     )
 
 
@@ -524,6 +526,32 @@ def _exc002_message(catch: CatchFact, body: HandlerBody, guard: str | None) -> s
     if classification == BODY_RETURN_FALLBACK:
         return f"{label} converts the {noun} into a fallback value: {body.detail}"
     return f"{label} replaces the {noun} without preserving its cause: {body.detail}"
+
+
+def _lost_causes(
+    catch: CatchFact,
+    causes: list[LostCause],
+    settings: Mapping[str, Any],
+    path: str,
+    source: SourceText,
+) -> list[Finding]:
+    """EXC002 on each throw, in a branch or beside other statements, that drops the cause."""
+    label = KIND_LABELS[catch.kind]
+    return [
+        _finding(
+            EXC002,
+            settings,
+            path,
+            lost.span,
+            f"{label} replaces the {handled_noun(catch)} without preserving its cause: "
+            f"{lost.detail}",
+            source,
+            CONFIDENCE_EXACT,
+            STATUS_VIOLATION,
+            catch.scope,
+        )
+        for lost in causes
+    ]
 
 
 def _exc003(
@@ -611,6 +639,7 @@ def run_exception_rules(
         key=lambda c: c.span,
     )
     findings: list[Finding] = []
+    reported: set[Span] = set()  # one function may handle several rejections
     for catch in catches:
         approval = evaluate_approval(catch, applicable)
         guard: str | None = None
@@ -664,6 +693,10 @@ def run_exception_rules(
                     catch.scope,
                 )
             )
+        if EXC002.rule_id in active_rule_ids and classification != BODY_RAISE_OTHER:
+            lost = [cause for cause in catch.lost_causes if cause.span not in reported]
+            reported.update(cause.span for cause in lost)
+            findings.extend(_lost_causes(catch, lost, settings, path, source))
         if EXC003.rule_id in active_rule_ids and approval.approved:
             scope_finding = _exc003(catch, approval, settings, path, source)
             if scope_finding is not None:

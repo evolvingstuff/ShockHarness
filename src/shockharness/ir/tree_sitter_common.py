@@ -73,6 +73,21 @@ def first_line(node: Node) -> str:
     return first
 
 
+def nodes_outside(roots: list[Node], kind: str, closed: Collection[str]) -> list[Node]:
+    """Every ``kind`` node under ``roots``, in source order, without entering a ``closed``
+    one (a nested function, for example)."""
+    found: list[Node] = []
+    stack = list(reversed(roots))
+    while len(stack) > 0:
+        node = stack.pop()
+        if node.type in closed:
+            continue
+        if node.type == kind:
+            found.append(node)
+        stack.extend(reversed(node.named_children))
+    return found
+
+
 def unwrap_parentheses(node: Node) -> Node:
     """The expression inside any number of parentheses."""
     current = node

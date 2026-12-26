@@ -5,6 +5,20 @@ follow Semantic Versioning. The report `schema_version` is tracked separately.
 
 ## [Unreleased]
 
+**Upgrading from 0.39.0.** No new dependency, no new rule, and no change to the defaults or the
+configuration digest. EXC002 can report code it used to miss, as errors. The cache schema
+advances to 48, so the first run analyzes every file again.
+
+### Changed
+- **EXC002 finds a replaced exception inside a branch.** A handler that threw a new exception
+  without its cause was reported only when the throw was its one statement; inside an `if`, a
+  loop, or beside other statements it was missed. Each such raise or throw is now reported on
+  its own line, in Python, JavaScript, TypeScript and C#. MetaList's AI chat had this bug: a
+  lost connection became an error without its cause, and the page showed it as a defect.
+- **EXC002 accepts a JavaScript error class that is given the caught error:**
+  `throw new StoreError(text, err)`, as it already did in C#, and TypeScript's
+  `{ cause: err as Error }`. `new Error(text, err)` is still reported, since `Error` ignores it.
+
 ## [0.39.0] - 2026-12-25
 
 A written specification, such as a TLA+ model, tied to the code that enforces it; and a much

@@ -83,7 +83,14 @@ Stated so that a clean report is never read as more than it is.
   listeners are not catches to this tool.
 * EXC002 classifies handler shapes, not semantics. A handler that returns a
   variable, calls a helper, or has several statements is "other": EXC001 still
-  applies but EXC002 does not say whether it hides the failure. DEF005 follows
+  applies but EXC002 does not say whether it hides the failure. The exception
+  is a new exception raised without its cause, which is reported anywhere in a
+  Python, JavaScript, TypeScript or C# handler, though not inside a nested
+  function or a nested `try`, nor when a variable or a helper's result is
+  thrown. A fallback value returned in one branch is not reported, and the
+  branches of a Rust handler are not read. A JavaScript class given the caught
+  error (`new X(msg, err)`) is taken to keep it: its constructor is not read.
+  DEF005 follows
   the returned value one step (module constants, one-return helpers); anything
   further is not traced.
 * EXC003 reports what the `try` body contains, not which line raises. Arguments

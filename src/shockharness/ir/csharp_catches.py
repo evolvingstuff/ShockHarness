@@ -33,10 +33,11 @@ from shockharness.ir.model import (
     CatchFact,
     ExceptionIdentity,
     HandlerBody,
+    LostCause,
     Span,
     TryStatement,
 )
-from shockharness.ir.tree_sitter_common import count_kinds
+from shockharness.ir.tree_sitter_common import count_kinds, nodes_outside
 from shockharness.source import SourceText
 
 BROAD_TYPES = frozenset({"Exception", "SystemException"})
@@ -118,6 +119,15 @@ TYPE_TEST_PATTERNS = frozenset(
     }
 )
 TYPE_NAMES = frozenset({Kind.IDENTIFIER, Kind.QUALIFIED_NAME, Kind.GENERIC_NAME})
+# A nested function runs later, and a nested try may catch what is thrown inside it.
+ELSEWHERE = frozenset(
+    {
+        Kind.LAMBDA_EXPRESSION,
+        Kind.LOCAL_FUNCTION_STATEMENT,
+        Kind.ANONYMOUS_METHOD_EXPRESSION,
+        Kind.TRY_STATEMENT,
+    }
+)
 UNCLASSIFIED = HandlerBody(BODY_OTHER, "handler body is not classified")
 
 
@@ -293,6 +303,24 @@ def _passes_inner(creation: Node, name: str | None) -> bool:
     return False
 
 
+def lost_causes(
+    source: SourceText, statements: list[Node], name: str | None
+) -> tuple[LostCause, ...]:
+    """Every throw of this handler, at any depth, that builds an exception without the caught
+    one, or rethrows it with ``throw e;``."""
+    found: list[LostCause] = []
+    for statement in nodes_outside(statements, Kind.THROW_STATEMENT, ELSEWHERE):
+        thrown = _value(statement)
+        if thrown is None or thrown.type not in (Kind.OBJECT_CREATION_EXPRESSION, Kind.IDENTIFIER):
+            continue
+        if thrown.type == Kind.IDENTIFIER and node_text(thrown) != name:
+            continue
+        body = _classify_throw(statement, name)
+        if body.classification == BODY_RAISE_OTHER:
+            found.append(LostCause(node_span(source, statement), body.detail))
+    return tuple(found)
+
+
 def classify_statements(  # shockharness: ignore[DUP002] reason="C# helpers classify C# handlers"
     statements: list[Node], name: str | None
 ) -> HandlerBody:
@@ -426,6 +454,7 @@ def _catch(source: SourceText, scope: str, protected: list[Node], clause: Node) 
         narrowed_from=narrowed_from,
         guard_call=guard,
         guard_body=None if guard is None else classify_statements(statements[1:], name),
+        lost_causes=lost_causes(source, statements, name),
     )
 
 

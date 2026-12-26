@@ -45,10 +45,11 @@ from shockharness.ir.model import (
     CatchFact,
     ExceptionIdentity,
     HandlerBody,
+    LostCause,
     Span,
     TryStatement,
 )
-from shockharness.ir.tree_sitter_common import count_kinds
+from shockharness.ir.tree_sitter_common import count_kinds, nodes_outside
 from shockharness.ir.tree_sitter_common import node_span as node_span
 from shockharness.ir.tree_sitter_common import node_text as node_text
 from shockharness.source import SourceText
@@ -64,6 +65,21 @@ NAMED_SCOPE_TYPES = frozenset(
 )
 ANONYMOUS_FUNCTION_TYPES = frozenset(
     {Kind.ARROW_FUNCTION, Kind.FUNCTION_EXPRESSION, Kind.GENERATOR_FUNCTION, Kind.CLASS}
+)
+# A nested function runs later, and a nested try may catch what is thrown inside it.
+ELSEWHERE = NAMED_SCOPE_TYPES | ANONYMOUS_FUNCTION_TYPES | {Kind.TRY_STATEMENT}
+NAMES_A_VALUE = frozenset({Kind.IDENTIFIER, Kind.SHORTHAND_PROPERTY_IDENTIFIER})
+BUILTIN_ERRORS = frozenset(
+    {
+        "Error",
+        "TypeError",
+        "RangeError",
+        "SyntaxError",
+        "ReferenceError",
+        "EvalError",
+        "URIError",
+        "DOMException",
+    }
 )
 IGNORED_IN_BLOCK = frozenset({Kind.COMMENT, Kind.EMPTY_STATEMENT})
 # A class field: `x = v` in JavaScript, `x: T = v` (public_field_definition) in TypeScript,
@@ -414,7 +430,9 @@ def _classify_throw(statement: Node, name: str | None) -> HandlerBody:
         return HandlerBody(BODY_RAISE_OTHER, described)
     if thrown.type == Kind.IDENTIFIER and name is not None and node_text(thrown) == name:
         return HandlerBody(BODY_RERAISE, described)
-    if thrown.type == Kind.NEW_EXPRESSION and _preserves_cause(thrown, name):
+    if thrown.type == Kind.NEW_EXPRESSION and (
+        _preserves_cause(thrown, name) or _hands_over(thrown, name)
+    ):
         return HandlerBody(BODY_RAISE_CHAINED, described)
     return HandlerBody(BODY_RAISE_OTHER, f"{described} (cause is not preserved)")
 
@@ -435,8 +453,47 @@ def _preserves_cause(new_expression: Node, name: str | None) -> bool:
             value = member.child_by_field_name(Field.VALUE)
             if key is None or value is None or node_text(key) != "cause":
                 continue
-            return value.type == Kind.IDENTIFIER and node_text(value) == name
+            given = unwrap_parens(value)  # TypeScript: `{ cause: err as Error }`
+            return given.type == Kind.IDENTIFIER and node_text(given) == name
     return False
+
+
+def _hands_over(new_expression: Node, name: str | None) -> bool:
+    """The caught exception itself is given to the constructor: ``new AiError(text, err)``,
+    ``new AiError({ source: err })``. What the class does with it is not read, but the
+    language's own errors are known to keep only ``{ cause: err }``."""
+    constructor = new_expression.child_by_field_name(Field.CONSTRUCTOR)
+    arguments = new_expression.child_by_field_name(Field.ARGUMENTS)
+    if constructor is None or arguments is None or name is None:
+        return False
+    if node_text(constructor) in BUILTIN_ERRORS:
+        return False
+    stack = list(arguments.named_children)
+    while len(stack) > 0:
+        node = unwrap_parens(stack.pop())
+        if node.type in NAMES_A_VALUE and node_text(node) == name:
+            return True
+        if node.type == Kind.PAIR:
+            stack.extend(node.children_by_field_name(Field.VALUE))
+        elif node.type in (Kind.OBJECT, Kind.ARRAY, Kind.SPREAD_ELEMENT):
+            stack.extend(node.named_children)
+    return False
+
+
+def lost_causes(
+    source: SourceText, statements: list[Node], name: str | None
+) -> tuple[LostCause, ...]:
+    """Every ``throw new X(...)`` of this handler, at any depth, that drops the caught
+    exception."""
+    found: list[LostCause] = []
+    for statement in nodes_outside(statements, Kind.THROW_STATEMENT, ELSEWHERE):
+        thrown = first_expression(statement)
+        if thrown is None or thrown.type != Kind.NEW_EXPRESSION:
+            continue
+        body = _classify_throw(statement, name)
+        if body.classification == BODY_RAISE_OTHER:
+            found.append(LostCause(node_span(source, statement), body.detail))
+    return tuple(found)
 
 
 def classify_statements(statements: list[Node], name: str | None) -> HandlerBody:
@@ -529,6 +586,7 @@ def _catch_clause(source: SourceText, scope: str, try_node: Node, clause: Node) 
         narrowed_from=None,
         guard_call=guard_call(remaining, name),
         guard_body=_guard_body(remaining, name),
+        lost_causes=lost_causes(source, remaining, name),
     )
 
 
@@ -583,6 +641,7 @@ def _rejection_handler(
             narrowed_from=None,
             guard_call=None,
             guard_body=None,
+            lost_causes=(),
         )
     parameter = handler.child_by_field_name(Field.PARAMETER)
     if parameter is None:
@@ -619,6 +678,7 @@ def _rejection_handler(
         narrowed_from=None,
         guard_call=guard_call(statements, name),
         guard_body=_guard_body(statements, name),
+        lost_causes=lost_causes(source, statements, name),
     )
 
 

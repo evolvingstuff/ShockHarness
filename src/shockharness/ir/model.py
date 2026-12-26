@@ -135,6 +135,14 @@ class HandlerBody:
 
 
 @dataclass(frozen=True)
+class LostCause:
+    """One throw inside a handler that replaces the caught exception and drops it."""
+
+    span: Span
+    detail: str
+
+
+@dataclass(frozen=True)
 class TryStatement:
     """One statement of a ``try`` body, attributed to a single operation when possible.
 
@@ -172,6 +180,10 @@ class CatchFact:
     (``rethrowUnexpectedError(error)``); ``guard_body`` classifies the statements
     after that call. Whether the call counts as a guard is the rule's decision
     (``rules.exceptions.transparent_guards``), not the adapter's.
+
+    ``lost_causes`` are the throws anywhere in the handler, in a branch or beside other
+    statements, that build a new exception without the caught one. ``body`` covers only a
+    handler whose one statement is the throw, which is in both. Always empty for Rust.
     """
 
     span: Span
@@ -185,6 +197,7 @@ class CatchFact:
     narrowed_from: str | None
     guard_call: str | None
     guard_body: HandlerBody | None
+    lost_causes: tuple[LostCause, ...]
 
 
 @dataclass(frozen=True)

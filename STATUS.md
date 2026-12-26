@@ -7847,3 +7847,20 @@ On Tom's go-ahead ("okay, please commit and push the new version").
 - **Published:** run 51908522652 passed; PyPI lists 0.39.0 with a wheel and an sdist, and
   `uvx --from shockharness==0.39.0 shockharness version` prints it. GitHub's macOS jobs for
   the commit had not started when the tag was pushed.
+
+## EXC002: a replaced exception inside a branch (2026-12-26)
+
+From MetaList: its AI chat replaced a lost connection's error without keeping the cause, and
+EXC002 missed it because the throw sat inside an `if`. A handler was classified only when one
+non-logging statement was left. Every raise or throw of a new exception in a Python,
+JavaScript, TypeScript or C# handler is now judged, on its own line (spec decision 63).
+
+- **MetaList before its fix** (6b2cb88e~1, scratch copy, its own configuration): 7 new
+  findings, each read and real: the chat request, the same bug in `bulk-proposal-ui.js`, and 5
+  its fix did not touch (`auth.js` lines 856, 932 and 1056, `backup-settings-modal.js:564`,
+  `keyboard-events.js:2948`). After its fix the first two are gone.
+- **ShockHarness:** none. **Other code, by a script over the catch facts alone:** 6 new beside
+  14 of the old kind in four of Tom's projects, 76 beside 200 in this project's installed
+  Python packages, 43 beside 73 in MetaList's Node packages.
+- **Tests:** 13 cases in `test_exceptions.py` (MetaList's own handler among them) and one in
+  `test_csharp_policy.py`.

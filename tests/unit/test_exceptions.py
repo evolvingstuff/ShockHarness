@@ -515,9 +515,10 @@ def test_boundaries_are_reported_as_deviations(
 
 
 def test_registry_metadata_for_exception_rules() -> None:
-    for rule in (registry.EXC001, registry.EXC002, registry.EXC003):
+    versions = {registry.EXC001: "1", registry.EXC002: "2", registry.EXC003: "1"}
+    for rule, version in versions.items():
         assert rule.implemented
-        assert rule.version == "1"
+        assert rule.version == version
         assert rule.config_section == "rules.exceptions"
         assert rule.languages[:4] == ("python", "javascript", "typescript", "csharp")
     assert registry.EXC003.languages == ("python", "javascript", "typescript", "csharp")
@@ -1139,3 +1140,122 @@ def test_promise_handler_references_resolve_to_module_functions(
     assert "only logs" in [f.message for f in result.findings if f.span.line == 6][1]
     assert "'imported' is not an inline function or a function defined" in messages[7]
     assert "'obj.method' is not an inline function" in messages[8]
+
+
+# --- EXC002 version 2: a replaced exception in a branch or beside other statements -----------
+
+
+def _replaced(result: FileResult) -> list[int]:
+    return [
+        f.span.line
+        for f in result.findings
+        if f.rule_id == "EXC002" and "without preserving its cause" in f.message
+    ]
+
+
+# MetaList's AI chat, 2026-12-26: a lost connection became an error without its cause, so the
+# page showed it as a defect.
+CHAT_REQUEST = """\
+async function fetchAi(url, options) {
+  try {
+    return await fetch(url, options);
+  } catch (error) {
+    rethrowUnexpectedError(error);
+    if (options.signal instanceof AbortSignal && options.signal.aborted) {
+      throw error;
+    }
+    if (error instanceof TypeError) {
+      THROW;
+    }
+    throw error;
+  }
+}
+"""
+
+
+@pytest.mark.parametrize(
+    ("thrown", "lines"),
+    [
+        ("throw new AiApiError('Could not reach the AI service')", [10]),
+        ("throw new AiApiError(`Could not reach it: ${error.message}`)", [10]),
+        ("throw new AiApiError(describe(error))", [10]),
+        ("throw new AiApiError('x', { cause: other })", [10]),
+        ("throw new Error('x', error)", [10]),  # Error reads only { cause } from it
+        ("throw new AiUnreachableError('Could not reach the AI service', error)", []),
+        ("throw new AiApiError('x', { cause: error })", []),
+        ("throw new AiApiError({ text: 'x', source: error })", []),
+        ("throw new AggregateError([error, other], 'x')", []),
+        ("throw withContext(error)", []),
+    ],
+)
+def test_exc002_reads_a_throw_inside_a_branch(
+    make_config: Callable[[str], EffectiveConfig], thrown: str, lines: list[int]
+) -> None:
+    config = make_config(
+        '[tool.shockharness.rules.exceptions]\ntransparent_guards = ["rethrowUnexpectedError"]\n'
+    )
+    text = CHAT_REQUEST.replace("THROW", thrown)
+    result = _run(config, "web/chat.js", "javascript", text)
+    assert _replaced(result) == lines, result.findings
+    # The same throw on its own is judged the same way, once.
+    alone = f"try {{ f(); }} catch (error) {{ {thrown}; }}\n"
+    if "withContext" not in thrown:  # a helper's result is reported only on its own
+        assert len(_replaced(_run(config, "web/a.js", "javascript", alone))) == len(lines)
+
+
+def test_exc002_typescript_cast_of_the_caught_error_keeps_it(
+    make_config: Callable[[str], EffectiveConfig],
+) -> None:
+    text = (
+        "try { f(); } catch (err) {\n"
+        "  reset();\n"
+        "  if (a) throw new Error('x', { cause: err as Error });\n"
+        "  if (b) throw new StoreError('x', err as Error);\n"
+        "  throw new StoreError('x');\n"
+        "}\n"
+    )
+    assert _replaced(_run(make_config(""), "web/a.ts", "typescript", text)) == [5]
+
+
+def test_exc002_reads_a_python_raise_inside_a_branch(
+    make_config: Callable[[str], EffectiveConfig],
+) -> None:
+    text = (
+        "def load(path):\n"
+        "    try:\n"
+        "        return read(path)\n"
+        "    except OSError as exc:\n"
+        "        if exc.errno == ENOENT:\n"
+        "            raise Missing(path)\n"
+        "        for name in names:\n"
+        "            raise errors.Missing(name) from None\n"
+        "        if exc.errno == EACCES:\n"
+        "            raise Refused(path) from exc\n"
+        "        if saved is not None:\n"
+        "            raise saved\n"
+        "        if exc.errno == EIO:\n"
+        "            raise wrap(exc)\n"
+        "        def later():\n"
+        "            raise Late(path)\n"
+        "        try:\n"
+        "            raise Inner(path)\n"
+        "        except Inner as inner:\n"
+        "            note(inner)\n"
+        "            raise Outer(path)\n"
+        "        raise\n"
+    )
+    assert _replaced(_run(make_config(""), "src/a.py", "python", text)) == [6, 8, 21]
+
+
+def test_exc002_beside_other_statements_and_shared_handlers(
+    make_config: Callable[[str], EffectiveConfig],
+) -> None:
+    config = make_config("")
+    python = "try:\n    f()\nexcept OSError:\n    cleanup()\n    raise Failed('x')\n"
+    assert _replaced(_run(config, "src/a.py", "python", python)) == [5]
+    shared = (
+        "function onError(err) {\n  reset();\n  throw new LoadError('x');\n}\n"
+        "fetch(a).catch(onError);\nfetch(b).catch(onError);\n"
+        "fetch(c).catch((err) => { later(() => { throw new LoadError('x'); }); throw err; });\n"
+    )
+    assert _replaced(_run(config, "web/a.js", "javascript", shared)) == [3]
